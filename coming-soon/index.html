@@ -296,29 +296,49 @@
   let audioStarted = false;
 
   async function initAudio() {
+    console.log('[Audio] initAudio called, initialized:', audioInitialized);
     if (audioInitialized) return;
     audioInitialized = true;
 
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    try {
+      console.log('[Audio] Creating AudioContext...');
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      console.log('[Audio] AudioContext state:', audioCtx.state);
 
-    // Master gain
-    masterGain = audioCtx.createGain();
-    masterGain.gain.value = 0.7;
-    masterGain.connect(audioCtx.destination);
+      // Master gain
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.7;
+      masterGain.connect(audioCtx.destination);
 
-    // Load audio files
-    const [ambianceData, tapData] = await Promise.all([
-      fetch('audio/ambiance.mp3').then(r => r.arrayBuffer()),
-      fetch('audio/tap.mp3').then(r => r.arrayBuffer())
-    ]);
+      // Load audio files
+      console.log('[Audio] Fetching audio files...');
+      const [ambianceData, tapData] = await Promise.all([
+        fetch('audio/ambiance.mp3').then(r => {
+          console.log('[Audio] ambiance.mp3 response:', r.status, r.ok);
+          if (!r.ok) throw new Error('Failed to load ambiance.mp3');
+          return r.arrayBuffer();
+        }),
+        fetch('audio/tap.mp3').then(r => {
+          console.log('[Audio] tap.mp3 response:', r.status, r.ok);
+          if (!r.ok) throw new Error('Failed to load tap.mp3');
+          return r.arrayBuffer();
+        })
+      ]);
 
-    ambianceBuffer = await audioCtx.decodeAudioData(ambianceData);
-    tapBuffer = await audioCtx.decodeAudioData(tapData);
+      console.log('[Audio] Decoding audio data...');
+      ambianceBuffer = await audioCtx.decodeAudioData(ambianceData);
+      tapBuffer = await audioCtx.decodeAudioData(tapData);
+      console.log('[Audio] Loaded successfully. Buffers:', !!ambianceBuffer, !!tapBuffer);
+    } catch (err) {
+      console.error('[Audio] Init failed:', err);
+    }
   }
 
   function startAmbiance() {
+    console.log('[Audio] startAmbiance called. ctx:', !!audioCtx, 'buffer:', !!ambianceBuffer, 'started:', audioStarted);
     if (!audioCtx || !ambianceBuffer || audioStarted) return;
     audioStarted = true;
+    console.log('[Audio] Starting ambiance...');
 
     // Create filter for mouse velocity modulation
     ambianceFilter = audioCtx.createBiquadFilter();
@@ -343,30 +363,46 @@
     ambianceSource.start();
 
     // Fade in over 3 seconds
-    ambianceGain.gain.linearRampToValueAtTime(0.15, audioCtx.currentTime + 3);
+    ambianceGain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 3);
   }
 
   function playTap() {
+    console.log('[Audio] playTap called. ctx:', !!audioCtx, 'buffer:', !!tapBuffer);
     if (!audioCtx || !tapBuffer) return;
+    console.log('[Audio] Playing tap sound...');
 
     const source = audioCtx.createBufferSource();
     source.buffer = tapBuffer;
 
     const gain = audioCtx.createGain();
-    gain.gain.value = 0.5;
+    const now = audioCtx.currentTime;
+    const duration = 1.8; // Play for 1.8 seconds
+    const fadeOut = 0.7;  // Fade out over last 0.7 seconds
+
+    // Fade in quickly to avoid click/pop
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.5, now + 0.01);
+    // Hold then fade out
+    gain.gain.setValueAtTime(0.5, now + duration - fadeOut);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
 
     source.connect(gain);
     gain.connect(masterGain);
-    source.start();
+    source.start(0, 2, duration); // Start at 2s, play for duration
   }
 
-  function updateFilterFromVelocity(velocity) {
+  function updateFilter(intensity, velocity) {
     if (!ambianceFilter) return;
-    // Map velocity (0-1) to filter frequency (300-3000 Hz)
-    const minFreq = 300;
-    const maxFreq = 3000;
-    const targetFreq = minFreq + velocity * (maxFreq - minFreq);
-    ambianceFilter.frequency.linearRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.1);
+    // Track is mostly low-end, so filter in lower range
+    const minFreq = 80;
+    const maxFreq = 800;
+    const baseFreq = minFreq + intensity * (maxFreq - minFreq);
+
+    // Add boost from movement velocity
+    const velocityBoost = velocity * 600;
+
+    const targetFreq = Math.min(baseFreq + velocityBoost, 1500);
+    ambianceFilter.frequency.linearRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.08);
   }
 
   // ============ CANVAS ============
@@ -401,14 +437,19 @@
   }
 
   function handleClick(e) {
+    console.log('[Click] handleClick fired');
     // Initialize audio on first click
     if (!audioInitialized) {
+      console.log('[Click] First click - initializing audio...');
       initAudio().then(() => {
+        console.log('[Click] Audio init complete, starting playback...');
         startAmbiance();
         playTap();
       });
     } else {
+      console.log('[Click] Audio already initialized');
       if (audioCtx && audioCtx.state === 'suspended') {
+        console.log('[Click] Resuming suspended AudioContext');
         audioCtx.resume();
       }
       if (!audioStarted) startAmbiance();
@@ -459,8 +500,6 @@
     mouse.vx *= 0.9;
     mouse.vy *= 0.9;
 
-    // Update filter based on velocity
-    updateFilterFromVelocity(mouseVelocity);
 
     // Telemetry
     const distFromCenter = Math.sqrt(
@@ -478,6 +517,9 @@
 
     // Wave intensity based on distance from center (calm center, active edges)
     const intensity = Math.min(distFromCenter / 0.5, 1); // 0 at center, 1 at edges
+
+    // Update filter - base from intensity, boost from movement
+    updateFilter(intensity, mouseVelocity);
 
     // Chladni parameters: low values = calm, high = complex
     const a = 2 + intensity * 2.5; // Range: 2 (center) to 4.5 (edges)
