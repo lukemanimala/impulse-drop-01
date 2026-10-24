@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IMPULSE // ARCHIVE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #070707;
+      --bone: #ECEAE4;
+      --bone-dim: rgba(236, 234, 228, 0.5);
+      --bone-faint: rgba(236, 234, 228, 0.15);
+      --green: #00FF66;
+      --mono: 'IBM Plex Mono', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--bone);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      -webkit-font-smoothing: antialiased;
+      cursor: crosshair;
+    }
+
+    canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+
+    .ui {
+      position: fixed;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .ui--interactive {
+      pointer-events: auto;
+    }
+
+    /* TOP LEFT */
+    .header {
+      top: 32px;
+      left: 32px;
+    }
+
+    .header__title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      margin-bottom: 6px;
+    }
+
+    .header__subtitle {
+      font-size: 10px;
+      color: var(--bone-dim);
+      margin-bottom: 12px;
+    }
+
+    .header__status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--bone-dim);
+    }
+
+    .header__dot {
+      width: 6px;
+      height: 6px;
+      background: var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* TOP RIGHT */
+    .telemetry {
+      top: 32px;
+      right: 32px;
+      text-align: right;
+    }
+
+    .telemetry__row {
+      font-size: 10px;
+      color: var(--bone-dim);
+      margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .telemetry__value {
+      color: var(--bone);
+    }
+
+    /* BOTTOM CENTER */
+    .cta {
+      bottom: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      width: 100%;
+      max-width: 480px;
+      padding: 0 24px;
+    }
+
+    .cta__label {
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: var(--bone-dim);
+      margin-bottom: 24px;
+    }
+
+    .cta__form {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--bone-faint);
+      transition: border-color 0.2s;
+    }
+
+    .cta__form:focus-within {
+      border-color: var(--bone);
+    }
+
+    .cta__input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--bone);
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      padding: 12px 0;
+      outline: none;
+      text-transform: none;
+    }
+
+    .cta__input::placeholder {
+      color: var(--bone-dim);
+      text-transform: uppercase;
+    }
+
+    .cta__btn {
+      background: transparent;
+      border: none;
+      color: var(--bone);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 12px 16px;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .cta__btn:hover {
+      color: var(--green);
+    }
+
+    .cta__btn:disabled {
+      color: var(--bone-dim);
+      cursor: default;
+    }
+
+    .cta__state {
+      font-size: 10px;
+      color: var(--green);
+      margin-top: 16px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .cta__state.visible {
+      opacity: 1;
+    }
+
+    /* BOTTOM LEFT */
+    .corner-bl {
+      bottom: 32px;
+      left: 32px;
+      font-size: 9px;
+      color: var(--bone-faint);
+    }
+
+    /* BOTTOM RIGHT */
+    .corner-br {
+      bottom: 32px;
+      right: 32px;
+      font-size: 9px;
+      color: var(--bone-faint);
+    }
+
+    @media (max-width: 600px) {
+      .header, .telemetry, .corner-bl, .corner-br {
+        display: none;
+      }
+      .cta {
+        bottom: 48px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div class="ui header">
+  <div class="header__title">IMPULSE // ARCHIVE MODE</div>
+  <div class="header__subtitle">CAPSULE 01: RETIRED // ALL INVENTORY ARCHIVED</div>
+  <div class="header__status">
+    <div class="header__dot"></div>
+    <span>NODE: ONLINE</span>
+  </div>
+</div>
+
+<div class="ui telemetry">
+  <div class="telemetry__row">POS: [<span class="telemetry__value" id="posX">0000</span>, <span class="telemetry__value" id="posY">0000</span>]</div>
+  <div class="telemetry__row">FREQ: <span class="telemetry__value" id="freq">432.00</span> HZ</div>
+  <div class="telemetry__row">AMP: <span class="telemetry__value" id="amp">0.00</span></div>
+</div>
+
+<div class="ui ui--interactive cta">
+  <div class="cta__label">COLLECTION 02 // RESONANCE</div>
+  <form class="cta__form" id="emailForm">
+    <input type="email" class="cta__input" id="emailInput" placeholder="ENTER EMAIL FOR ACCESS KEY" required autocomplete="email">
+    <button type="submit" class="cta__btn" id="submitBtn">TRANSMIT</button>
+  </form>
+  <div class="cta__state" id="formState">KEY RECORDED</div>
+</div>
+
+<div class="ui corner-bl">2026 IMPULSE</div>
+<div class="ui corner-br">SYS: STANDBY</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const TAU = Math.PI * 2;
+
+  // Telemetry elements
+  const posXEl = document.getElementById('posX');
+  const posYEl = document.getElementById('posY');
+  const freqEl = document.getElementById('freq');
+  const ampEl = document.getElementById('amp');
+
+  // Form elements
+  const form = document.getElementById('emailForm');
+  const input = document.getElementById('emailInput');
+  const btn = document.getElementById('submitBtn');
+  const state = document.getElementById('formState');
+
+  // Canvas state
+  let width, height, cx, cy;
+  let dpr = window.devicePixelRatio || 1;
+  let mouse = { x: 0.5, y: 0.5, active: false, vx: 0, vy: 0, lastX: 0.5, lastY: 0.5 };
+  let smoothMouse = { x: 0.5, y: 0.5 };
+  let mouseVelocity = 0;
+  let time = 0;
+  let shockwaves = [];
+
+  // Parameters
+  const BASE_FREQ = 432;
+
+  // ============ WEB AUDIO ============
+  let audioCtx = null;
+  let ambianceBuffer = null;
+  let tapBuffer = null;
+  let ambianceSource = null;
+  let ambianceGain = null;
+  let ambianceFilter = null;
+  let masterGain = null;
+  let audioInitialized = false;
+  let audioStarted = false;
+
+  async function initAudio() {
+    if (audioInitialized) return;
+    audioInitialized = true;
+
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // Master gain
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.7;
+    masterGain.connect(audioCtx.destination);
+
+    // Load audio files
+    const [ambianceData, tapData] = await Promise.all([
+      fetch('audio/ambiance.mp3').then(r => r.arrayBuffer()),
+      fetch('audio/tap.mp3').then(r => r.arrayBuffer())
+    ]);
+
+    ambianceBuffer = await audioCtx.decodeAudioData(ambianceData);
+    tapBuffer = await audioCtx.decodeAudioData(tapData);
+  }
+
+  function startAmbiance() {
+    if (!audioCtx || !ambianceBuffer || audioStarted) return;
+    audioStarted = true;
+
+    // Create filter for mouse velocity modulation
+    ambianceFilter = audioCtx.createBiquadFilter();
+    ambianceFilter.type = 'lowpass';
+    ambianceFilter.frequency.value = 400; // Start muffled
+    ambianceFilter.Q.value = 1;
+
+    // Ambiance gain (fade in)
+    ambianceGain = audioCtx.createGain();
+    ambianceGain.gain.value = 0;
+
+    // Create looping source
+    ambianceSource = audioCtx.createBufferSource();
+    ambianceSource.buffer = ambianceBuffer;
+    ambianceSource.loop = true;
+
+    // Connect: source -> filter -> gain -> master
+    ambianceSource.connect(ambianceFilter);
+    ambianceFilter.connect(ambianceGain);
+    ambianceGain.connect(masterGain);
+
+    ambianceSource.start();
+
+    // Fade in over 3 seconds
+    ambianceGain.gain.linearRampToValueAtTime(0.15, audioCtx.currentTime + 3);
+  }
+
+  function playTap() {
+    if (!audioCtx || !tapBuffer) return;
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = tapBuffer;
+
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0.5;
+
+    source.connect(gain);
+    gain.connect(masterGain);
+    source.start();
+  }
+
+  function updateFilterFromVelocity(velocity) {
+    if (!ambianceFilter) return;
+    // Map velocity (0-1) to filter frequency (300-3000 Hz)
+    const minFreq = 300;
+    const maxFreq = 3000;
+    const targetFreq = minFreq + velocity * (maxFreq - minFreq);
+    ambianceFilter.frequency.linearRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.1);
+  }
+
+  // ============ CANVAS ============
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = width / 2;
+    cy = height / 2;
+  }
+
+  function handleMouseMove(e) {
+    const newX = e.clientX / width;
+    const newY = e.clientY / height;
+
+    mouse.vx = newX - mouse.x;
+    mouse.vy = newY - mouse.y;
+    mouse.x = newX;
+    mouse.y = newY;
+    mouse.active = true;
+
+    posXEl.textContent = String(e.clientX).padStart(4, '0');
+    posYEl.textContent = String(e.clientY).padStart(4, '0');
+  }
+
+  function handleMouseLeave() {
+    mouse.active = false;
+  }
+
+  function handleClick(e) {
+    // Initialize audio on first click
+    if (!audioInitialized) {
+      initAudio().then(() => {
+        startAmbiance();
+        playTap();
+      });
+    } else {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (!audioStarted) startAmbiance();
+      playTap();
+    }
+
+    // Visual shockwave expanding from tap position
+    const tapX = (e.clientX || e.pageX || width / 2) - cx;
+    const tapY = (e.clientY || e.pageY || height / 2) - cy;
+    shockwaves.push({
+      x: tapX,
+      y: tapY,
+      radius: 0,
+      strength: 1,
+      speed: 0.02
+    });
+  }
+
+  function handleTouch(e) {
+    if (e.touches.length > 0) {
+      const touch = e.touches[0];
+      mouse.x = touch.clientX / width;
+      mouse.y = touch.clientY / height;
+      mouse.active = true;
+    }
+  }
+
+  // Chladni wave pattern (clamped to prevent extreme lobes)
+  function chladni(x, y, a, b, t) {
+    const scale = 0.008;
+    return Math.sin(a * x * scale + t) * Math.sin(b * y * scale) +
+           Math.sin(b * x * scale) * Math.sin(a * y * scale + t * 0.7);
+  }
+
+  function draw() {
+    ctx.fillStyle = '#070707';
+    ctx.fillRect(0, 0, width, height);
+
+    // Smooth mouse following
+    const ease = 0.08;
+    smoothMouse.x += (mouse.x - smoothMouse.x) * ease;
+    smoothMouse.y += (mouse.y - smoothMouse.y) * ease;
+
+    // Calculate mouse velocity
+    const rawVelocity = Math.sqrt(mouse.vx * mouse.vx + mouse.vy * mouse.vy);
+    mouseVelocity += (rawVelocity * 15 - mouseVelocity) * 0.1;
+    mouseVelocity = Math.min(mouseVelocity, 1);
+    mouse.vx *= 0.9;
+    mouse.vy *= 0.9;
+
+    // Update filter based on velocity
+    updateFilterFromVelocity(mouseVelocity);
+
+    // Telemetry
+    const distFromCenter = Math.sqrt(
+      Math.pow(smoothMouse.x - 0.5, 2) +
+      Math.pow(smoothMouse.y - 0.5, 2)
+    );
+    const freqOffset = distFromCenter * 200;
+    const currentFreq = BASE_FREQ + freqOffset;
+    freqEl.textContent = currentFreq.toFixed(2);
+
+    const targetAmp = mouse.active ? 0.3 + distFromCenter * 0.7 : 0.15;
+    const currentAmp = parseFloat(ampEl.textContent) || 0;
+    const newAmp = currentAmp + (targetAmp - currentAmp) * 0.05;
+    ampEl.textContent = newAmp.toFixed(2);
+
+    // Wave intensity based on distance from center (calm center, active edges)
+    const intensity = Math.min(distFromCenter / 0.5, 1); // 0 at center, 1 at edges
+
+    // Chladni parameters: low values = calm, high = complex
+    const a = 2 + intensity * 2.5; // Range: 2 (center) to 4.5 (edges)
+    const b = 2 + intensity * 2.5;
+
+    // Wave amplitude scales with intensity
+    const waveAmp = 8 + intensity * 10; // Range: 8 (center) to 18 (edges)
+
+    // Planet surface parameters
+    const RINGS = 32;
+    const SEGMENTS = 180;
+    const sphereRadius = Math.max(width, height) * 1.8;
+    const maxVisibleRadius = Math.max(width, height) * 0.48;
+
+    // Draw concentric wave rings projected onto sphere surface
+    for (let ring = 0; ring < RINGS; ring++) {
+      const ringProgress = ring / RINGS;
+      const flatRadius = ringProgress * maxVisibleRadius;
+
+      ctx.beginPath();
+
+      for (let seg = 0; seg <= SEGMENTS; seg++) {
+        const angle = (seg / SEGMENTS) * TAU;
+
+        // Base flat position
+        let px = Math.cos(angle) * flatRadius;
+        let py = Math.sin(angle) * flatRadius;
+
+        // Chladni wave pattern
+        const wave = chladni(px, py, a, b, time * 0.03);
+
+        // Secondary slower wave for depth
+        const wave2 = chladni(px, py, a * 0.7, b * 0.7, time * 0.02 + 1) * 0.4;
+
+        // Breathing oscillation
+        const breath = Math.sin(time * 0.015 + ringProgress * TAU) * 0.05;
+
+        // Apply shockwave deformations from tap position
+        let shockDeform = 0;
+        for (const shock of shockwaves) {
+          // Distance from this point to the tap origin
+          const dxShock = px - shock.x;
+          const dyShock = py - shock.y;
+          const distFromTap = Math.sqrt(dxShock * dxShock + dyShock * dyShock);
+
+          // How far is this point from the expanding wave front?
+          const waveRadius = shock.radius * maxVisibleRadius;
+          const waveDist = Math.abs(distFromTap - waveRadius);
+
+          if (waveDist < 60) {
+            const shockAmp = Math.sin((1 - waveDist / 60) * Math.PI) * shock.strength * 30;
+            shockDeform += shockAmp * (distFromTap > waveRadius ? 1 : -1);
+          }
+        }
+
+        // Combined deformation (amplitude scales with distance from center)
+        const deform = (wave + wave2 + breath) * waveAmp + shockDeform;
+        const deformedRadius = flatRadius + deform;
+
+        // Final flat position with deformation
+        const flatX = Math.cos(angle) * deformedRadius;
+        const flatY = Math.sin(angle) * deformedRadius;
+
+        // Project onto sphere surface (looking down at top of sphere)
+        // Convert flat distance from center to spherical coordinates
+        const distFromCenterFlat = Math.sqrt(flatX * flatX + flatY * flatY);
+
+        // Map flat distance to angle from pole (0 at center, increases outward)
+        const theta = (distFromCenterFlat / maxVisibleRadius) * (Math.PI * 0.45); // Only show ~45 degrees from pole
+
+        // Height on sphere (z comes toward us at center, away at edges)
+        const sphereZ = Math.cos(theta);
+
+        // Radial distance on sphere surface at this latitude
+        const sphereR = Math.sin(theta) * sphereRadius * 0.28;
+
+        // Perspective: compress toward edges (things further from center appear smaller/compressed)
+        const perspective = 0.6 + sphereZ * 0.4;
+
+        // Edge deformation: outer rings inherit more wave displacement for liquid-like boundary
+        const edgeWobble = deform * ringProgress * 0.8;
+
+        // Final screen position with edge deformation
+        const dirX = flatX / distFromCenterFlat || 0;
+        const dirY = flatY / distFromCenterFlat || 0;
+        const screenX = cx + dirX * (sphereR * perspective + edgeWobble);
+        const screenY = cy + dirY * (sphereR * perspective + edgeWobble);
+
+        if (seg === 0 || distFromCenterFlat < 0.001) {
+          ctx.moveTo(screenX, screenY);
+        } else {
+          ctx.lineTo(screenX, screenY);
+        }
+      }
+
+      ctx.closePath();
+
+      // Opacity: center brighter, edges fade (like atmosphere/horizon)
+      const edgeFade = 1 - ringProgress * 0.7;
+      const alpha = (0.08 + ringProgress * 0.12) * (0.7 + newAmp) * edgeFade;
+      ctx.strokeStyle = `rgba(236, 234, 228, ${alpha})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Subtle radial lines for depth
+    const radialCount = 24;
+    for (let i = 0; i < radialCount; i++) {
+      const angle = (i / radialCount) * TAU;
+      ctx.beginPath();
+
+      for (let r = 0; r <= 1; r += 0.05) {
+        const flatRadius = r * maxVisibleRadius;
+        const theta = r * (Math.PI * 0.45);
+        const sphereZ = Math.cos(theta);
+        const sphereR = Math.sin(theta) * sphereRadius * 0.28;
+        const perspective = 0.6 + sphereZ * 0.4;
+
+        const screenX = cx + Math.cos(angle) * sphereR * perspective;
+        const screenY = cy + Math.sin(angle) * sphereR * perspective;
+
+        if (r === 0) {
+          ctx.moveTo(screenX, screenY);
+        } else {
+          ctx.lineTo(screenX, screenY);
+        }
+      }
+
+      ctx.strokeStyle = 'rgba(236, 234, 228, 0.025)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Center point
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2, 0, TAU);
+    ctx.fillStyle = 'rgba(236, 234, 228, 0.5)';
+    ctx.fill();
+
+    // Update shockwaves
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      shockwaves[i].radius += shockwaves[i].speed;
+      shockwaves[i].strength *= 0.97;
+      if (shockwaves[i].strength < 0.01 || shockwaves[i].radius > 2) {
+        shockwaves.splice(i, 1);
+      }
+    }
+
+    time++;
+    requestAnimationFrame(draw);
+  }
+
+  // Form handling
+  form.addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const email = input.value.trim();
+    if (!email) return;
+
+    btn.disabled = true;
+    btn.textContent = 'SENDING...';
+
+    // TODO: Replace with your actual endpoint (Klaviyo, Mailchimp, webhook)
+    await new Promise(r => setTimeout(r, 800));
+
+    btn.textContent = 'TRANSMITTED';
+    state.classList.add('visible');
+    input.value = '';
+
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = 'TRANSMIT';
+    }, 3000);
+  });
+
+  // Event listeners
+  window.addEventListener('resize', resize);
+  window.addEventListener('mousemove', handleMouseMove);
+  window.addEventListener('mouseleave', handleMouseLeave);
+  window.addEventListener('click', handleClick);
+  window.addEventListener('touchmove', handleTouch);
+  window.addEventListener('touchstart', function(e) {
+    handleTouch(e);
+    handleClick(e.touches[0]);
+  });
+
+  // Initialize
+  resize();
+  draw();
+})();
+</script>
+
+</body>
+</html>
