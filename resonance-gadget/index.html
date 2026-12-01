@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>IMPULSE // RESONANCE — FREQUENCY TERMINAL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070707;
+    --chassis: #0d0d0d;
+    --chassis-light: #161616;
+    --panel: rgba(14, 14, 14, 0.94);
+    --bone: #ECEAE4;
+    --bone-dim: rgba(236, 234, 228, 0.52);
+    --bone-faint: rgba(236, 234, 228, 0.12);
+    --bone-ultra-faint: rgba(236, 234, 228, 0.06);
+    --accent: #818CF8;
+    --accent-dim: rgba(129, 140, 248, 0.25);
+    --accent-glow: rgba(129, 140, 248, 0.4);
+    --mono: 'IBM Plex Mono', monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--bone);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    -webkit-font-smoothing: antialiased;
+    cursor: crosshair;
+  }
+
+  /* CRT Vignette */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse 70% 60% at 50% 45%, transparent 0%, rgba(0, 0, 0, 0.75) 100%);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .ui {
+    position: fixed;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .ui--interactive {
+    pointer-events: auto;
+  }
+
+  /* ============ TOP BAR (OLED DISPLAY MODULE) ============ */
+  .top-bar {
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 20px 24px;
+    background: linear-gradient(to bottom, rgba(7,7,7,0.9) 0%, transparent 100%);
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .brand__title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--bone);
+  }
+
+  .brand__subtitle {
+    font-size: 9px;
+    color: var(--bone-dim);
+    letter-spacing: 0.08em;
+  }
+
+  .audio-gate {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(13, 13, 13, 0.75);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--bone-faint);
+    border-radius: 6px;
+    color: var(--bone-dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 6px 10px;
+    margin-top: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .audio-gate:hover {
+    border-color: var(--bone-dim);
+    color: var(--bone);
+  }
+
+  .audio-gate.is-live {
+    border-color: var(--accent-dim);
+    color: var(--accent);
+    box-shadow: 0 0 12px rgba(129, 140, 248, 0.15);
+  }
+
+  .audio-gate__dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--bone-faint);
+    transition: all 0.3s;
+  }
+
+  .audio-gate.is-live .audio-gate__dot {
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* OLED Telemetry Badge */
+  .telemetry {
+    top: 20px;
+    right: 24px;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--bone-faint);
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.8), 0 0 1px rgba(236,234,228,0.1);
+  }
+
+  .telemetry__row {
+    font-size: 9px;
+    color: var(--bone-dim);
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .telemetry__value {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  /* ============ LEFT EDGE LPF FADER ============ */
+  .lpf-fader {
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 6px;
+    background: rgba(13, 13, 13, 0.75);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--bone-faint);
+    border-radius: 8px;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
+  }
+
+  .lpf-fader__label {
+    font-size: 8px;
+    color: var(--bone-dim);
+    letter-spacing: 0.12em;
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    transform: rotate(180deg);
+  }
+
+  .lpf-fader__track {
+    width: 3px;
+    height: 140px;
+    background: var(--bone-ultra-faint);
+    position: relative;
+    border-radius: 1px;
+  }
+
+  .lpf-fader__fill {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--accent);
+    border-radius: 1px;
+    transition: height 0.08s;
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .lpf-fader__cursor {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 11px;
+    height: 2px;
+    background: var(--bone);
+    transition: bottom 0.08s;
+  }
+
+  .lpf-fader__readout {
+    font-size: 8px;
+    color: var(--accent);
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-align: center;
+    min-width: 32px;
+  }
+
+  .lpf-fader__scale {
+    position: absolute;
+    right: -18px;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 7px;
+    color: var(--bone-faint);
+  }
+
+  /* ============ LOADING STATE ============ */
+  .loading-bar {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    z-index: 20;
+    transition: opacity 0.5s;
+  }
+
+  .loading-bar.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .loading-bar__label {
+    font-size: 9px;
+    color: var(--bone-dim);
+    margin-bottom: 12px;
+    letter-spacing: 0.15em;
+  }
+
+  .loading-bar__track {
+    width: 180px;
+    height: 2px;
+    background: var(--bone-faint);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .loading-bar__fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 1px;
+    transition: width 0.1s;
+  }
+
+  /* ============ HARDWARE CHASSIS (BOTTOM DOCK) ============ */
+  .deck {
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    background: rgba(13, 13, 13, 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px 16px 0 0;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 -4px 20px rgba(0,0,0,0.5);
+  }
+
+  /* Hex screw markers */
+  .deck::before,
+  .deck::after {
+    content: "⬡";
+    position: absolute;
+    top: 8px;
+    font-size: 6px;
+    color: var(--bone-faint);
+    opacity: 0.5;
+  }
+  .deck::before { left: 12px; }
+  .deck::after { right: 12px; }
+
+  .rack {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 1.15fr;
+    gap: 6px;
+    padding: 12px 16px 10px;
+  }
+
+  .module {
+    background: rgba(18, 18, 18, 0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--bone-faint);
+    border-top-color: rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 8px 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.03), 0 2px 4px rgba(0,0,0,0.4);
+  }
+
+  .module__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 8px;
+    color: var(--bone-dim);
+  }
+
+  .module__id {
+    color: var(--bone);
+    font-weight: 600;
+    font-size: 9px;
+  }
+
+  .module__meter {
+    width: 24px;
+    height: 3px;
+    background: var(--bone-ultra-faint);
+    overflow: hidden;
+    border-radius: 1px;
+  }
+
+  .module__meter-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.05s linear;
+    box-shadow: 0 0 4px var(--accent-glow);
+  }
+
+  .switch-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+
+  .switch-group--key {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  /* Tactile keycap buttons */
+  .sw-btn {
+    background: linear-gradient(to bottom, #1a1a1a 0%, #111 100%);
+    border: 1px solid var(--bone-faint);
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(0,0,0,0.6);
+    border-radius: 6px;
+    color: var(--bone-dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 5px 0;
+    cursor: pointer;
+    transition: all 0.1s ease;
+    position: relative;
+  }
+
+  .sw-btn:hover {
+    border-color: var(--bone-dim);
+    color: var(--bone);
+    background: linear-gradient(to bottom, #222 0%, #181818 100%);
+  }
+
+  .sw-btn:active {
+    transform: translateY(1px);
+    border-bottom-width: 1px;
+  }
+
+  .sw-btn.is-active {
+    background: linear-gradient(to bottom, var(--bone) 0%, #d4d2cc 100%);
+    border-color: var(--bone);
+    border-bottom-color: rgba(0,0,0,0.3);
+    color: var(--bg);
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
+  }
+
+  /* LED pip inside active button */
+  .sw-btn.is-active::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 3px;
+    height: 3px;
+    background: var(--accent);
+    box-shadow: 0 0 4px var(--accent);
+    border-radius: 50%;
+  }
+
+  .sw-btn[data-val="OFF"].is-active {
+    background: linear-gradient(to bottom, #1a1a1a 0%, #111 100%);
+    border-color: var(--bone-dim);
+    color: var(--bone);
+  }
+
+  .sw-btn[data-val="OFF"].is-active::after {
+    display: none;
+  }
+
+  .sw-btn--key.is-active {
+    background: linear-gradient(to bottom, var(--accent) 0%, #6366f1 100%);
+    border-color: var(--accent);
+    color: var(--bg);
+    font-weight: 600;
+    box-shadow: 0 0 10px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+
+  .sw-btn--key.is-active::after {
+    display: none;
+  }
+
+  /* ============ ACCESS MODULE (INTEGRATED CTA) ============ */
+  .access-module {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--bone-ultra-faint);
+    background: rgba(0,0,0,0.3);
+  }
+
+  .access-module__label {
+    font-size: 8px;
+    color: var(--bone-dim);
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .access-module__form {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex: 1;
+    max-width: 320px;
+  }
+
+  .access-module__input {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--bone-faint);
+    border-right: none;
+    border-radius: 8px 0 0 8px;
+    color: var(--bone);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    padding: 8px 10px;
+    outline: none;
+    text-transform: none;
+  }
+
+  .access-module__input::placeholder {
+    color: rgba(236, 234, 228, 0.45);
+    text-transform: uppercase;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .access-module__input:focus {
+    border-color: var(--bone-dim);
+  }
+
+  .access-module__btn {
+    background: var(--bone);
+    border: 1px solid var(--bone);
+    border-radius: 0 8px 8px 0;
+    color: var(--bg);
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .access-module__btn:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .access-module__btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .access-module__state {
+    font-size: 9px;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    opacity: 0;
+    transition: opacity 0.25s;
+    white-space: nowrap;
+  }
+
+  .access-module__state.visible {
+    opacity: 1;
+  }
+
+  /* ============ CORNERS ============ */
+  .corner-bl {
+    bottom: 100px;
+    left: 24px;
+    font-size: 8px;
+    color: var(--bone-faint);
+  }
+
+  .corner-br {
+    bottom: 100px;
+    right: 24px;
+    font-size: 8px;
+    color: var(--bone-faint);
+  }
+
+  /* ============ TAP HINT OVERLAY ============ */
+  .tap-hint {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    z-index: 15;
+    background: rgba(7, 7, 7, 0.5);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+
+  .tap-hint.visible {
+    opacity: 1;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .tap-hint__ring {
+    width: 80px;
+    height: 80px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    position: relative;
+    animation: tap-pulse 1.8s ease-in-out infinite;
+  }
+
+  .tap-hint__ring::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border: 1px solid var(--accent-dim);
+    border-radius: 50%;
+    animation: tap-pulse 1.8s ease-in-out infinite 0.2s;
+  }
+
+  .tap-hint__ring::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+
+  @keyframes tap-pulse {
+    0%, 100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    50% {
+      transform: scale(1.15);
+      opacity: 0.6;
+    }
+  }
+
+  .tap-hint__label {
+    font-size: 11px;
+    color: var(--bone);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .tap-hint__sub {
+    font-size: 9px;
+    color: var(--bone-dim);
+    letter-spacing: 0.1em;
+  }
+
+  /* ============ FOCUS STATES (A11Y) ============ */
+  .sw-btn:focus-visible,
+  .audio-gate:focus-visible,
+  .access-module__btn:focus-visible,
+  .access-module__input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* ============ MOBILE RESPONSIVE ============ */
+  @media (max-width: 860px) {
+    .corner-bl, .corner-br, .lpf-fader {
+      display: none;
+    }
+
+    .top-bar {
+      padding: 14px 16px;
+    }
+
+    .brand__title {
+      font-size: 10px;
+    }
+
+    .brand__subtitle {
+      display: none;
+    }
+
+    .audio-gate {
+      min-height: 44px;
+      padding: 10px 14px;
+      font-size: 10px;
+    }
+
+    .telemetry {
+      top: 14px;
+      right: 16px;
+      padding: 8px 12px;
+    }
+
+    .telemetry__row {
+      font-size: 10px;
+    }
+
+    .telemetry__row:nth-child(3),
+    .telemetry__row:nth-child(4) {
+      display: none;
+    }
+
+    .rack {
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding: 12px 10px 10px;
+    }
+
+    .module {
+      padding: 8px 6px;
+      gap: 6px;
+    }
+
+    .module__head {
+      font-size: 9px;
+    }
+
+    .module__id {
+      font-size: 10px;
+    }
+
+    .module__meter {
+      display: none;
+    }
+
+    /* Layer buttons: A/B on row 1, OFF on row 2 */
+    .switch-group {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+    }
+
+    .sw-btn[data-val="OFF"] {
+      grid-column: span 2;
+    }
+
+    /* WCAG 2.5.5: Touch targets min 44x44px */
+    .sw-btn {
+      font-size: 11px;
+      padding: 12px 0;
+      min-height: 44px;
+    }
+
+    /* Varispeed key buttons - 2x2 grid */
+    .switch-group--key {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+    }
+
+    .sw-btn--key {
+      padding: 10px 0;
+      min-height: 40px;
+    }
+
+    .access-module {
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px 16px;
+    }
+
+    .access-module__form {
+      width: 100%;
+      max-width: none;
+    }
+
+    .access-module__input {
+      font-size: 16px; /* Prevents iOS zoom on focus */
+      padding: 14px 12px;
+      min-height: 48px;
+    }
+
+    .access-module__input::placeholder {
+      font-size: 11px;
+    }
+
+    .access-module__btn {
+      padding: 14px 18px;
+      min-height: 48px;
+      font-size: 11px;
+    }
+
+    .access-module__label {
+      display: none;
+    }
+
+    .access-module__state {
+      font-size: 10px;
+    }
+  }
+
+  /* Extra small screens */
+  @media (max-width: 420px) {
+    .rack {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .rack .module:nth-child(4),
+    .rack .module:nth-child(5) {
+      grid-column: span 1;
+    }
+
+    .module__head span:first-child {
+      flex-direction: column;
+      gap: 2px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- LOADING STATE -->
+<div class="loading-bar" id="loadingBar">
+  <div class="loading-bar__label">INITIALIZING STEMS...</div>
+  <div class="loading-bar__track">
+    <div class="loading-bar__fill" id="loadingFill"></div>
+  </div>
+</div>
+
+<!-- TAP HINT OVERLAY -->
+<div class="tap-hint" id="tapHint">
+  <div class="tap-hint__ring"></div>
+  <div class="tap-hint__label">Tap to Activate</div>
+  <div class="tap-hint__sub">Audio experience requires interaction</div>
+</div>
+
+<!-- TOP BAR -->
+<div class="ui top-bar ui--interactive">
+  <div class="brand">
+    <div class="brand__title">IMPULSE // RESONANCE</div>
+    <div class="brand__subtitle">COLLECTION 02 — INTERACTIVE ACOUSTIC STUDY</div>
+    <button class="audio-gate" id="audioToggle" type="button">
+      <span class="audio-gate__dot"></span>
+      <span id="audioLabel">AUDIO: STANDBY</span>
+    </button>
+  </div>
+</div>
+
+<!-- OLED TELEMETRY -->
+<div class="ui telemetry ui--interactive">
+  <div class="telemetry__row"><span>FREQ</span> <span class="telemetry__value" id="telFreq">432.00</span></div>
+  <div class="telemetry__row"><span>KEY</span> <span class="telemetry__value" id="telKey">A MIN</span></div>
+  <div class="telemetry__row"><span>BPM</span> <span class="telemetry__value" id="telBpm">108.0</span></div>
+  <div class="telemetry__row"><span>LPF</span> <span class="telemetry__value" id="telLpf">14.0K</span></div>
+</div>
+
+<!-- LEFT EDGE LPF FADER -->
+<div class="ui lpf-fader">
+  <div class="lpf-fader__label">LPF</div>
+  <div class="lpf-fader__track">
+    <div class="lpf-fader__fill" id="lpfFill" style="height: 100%"></div>
+    <div class="lpf-fader__cursor" id="lpfCursor" style="bottom: 100%"></div>
+    <div class="lpf-fader__scale">
+      <span>14K</span>
+      <span>1K</span>
+      <span>320</span>
+    </div>
+  </div>
+  <div class="lpf-fader__readout" id="lpfReadout">14.0K</div>
+</div>
+
+<!-- HARDWARE CONTROL DECK -->
+<div class="ui deck ui--interactive">
+  <div class="rack">
+    <!-- LAYER 01: BASS -->
+    <div class="module" data-layer="0">
+      <div class="module__head">
+        <span><span class="module__id">01</span> BASS</span>
+        <div class="module__meter"><div class="module__meter-fill" id="meter0"></div></div>
+      </div>
+      <div class="switch-group">
+        <button class="sw-btn is-active" data-layer="0" data-val="A" type="button">A</button>
+        <button class="sw-btn" data-layer="0" data-val="B" type="button">B</button>
+        <button class="sw-btn" data-layer="0" data-val="OFF" type="button">—</button>
+      </div>
+    </div>
+
+    <!-- LAYER 02: FOLEY -->
+    <div class="module" data-layer="1">
+      <div class="module__head">
+        <span><span class="module__id">02</span> FOLEY</span>
+        <div class="module__meter"><div class="module__meter-fill" id="meter1"></div></div>
+      </div>
+      <div class="switch-group">
+        <button class="sw-btn is-active" data-layer="1" data-val="A" type="button">A</button>
+        <button class="sw-btn" data-layer="1" data-val="B" type="button">B</button>
+        <button class="sw-btn" data-layer="1" data-val="OFF" type="button">—</button>
+      </div>
+    </div>
+
+    <!-- LAYER 03: LEAD -->
+    <div class="module" data-layer="2">
+      <div class="module__head">
+        <span><span class="module__id">03</span> LEAD</span>
+        <div class="module__meter"><div class="module__meter-fill" id="meter2"></div></div>
+      </div>
+      <div class="switch-group">
+        <button class="sw-btn is-active" data-layer="2" data-val="A" type="button">A</button>
+        <button class="sw-btn" data-layer="2" data-val="B" type="button">B</button>
+        <button class="sw-btn" data-layer="2" data-val="OFF" type="button">—</button>
+      </div>
+    </div>
+
+    <!-- LAYER 04: DRUMS -->
+    <div class="module" data-layer="3">
+      <div class="module__head">
+        <span><span class="module__id">04</span> DRUMS</span>
+        <div class="module__meter"><div class="module__meter-fill" id="meter3"></div></div>
+      </div>
+      <div class="switch-group">
+        <button class="sw-btn is-active" data-layer="3" data-val="A" type="button">A</button>
+        <button class="sw-btn" data-layer="3" data-val="B" type="button">B</button>
+        <button class="sw-btn" data-layer="3" data-val="OFF" type="button">—</button>
+      </div>
+    </div>
+
+    <!-- VARISPEED KEY -->
+    <div class="module">
+      <div class="module__head">
+        <span><span class="module__id">VARI</span> KEY</span>
+        <span id="telRate">1.00×</span>
+      </div>
+      <div class="switch-group switch-group--key">
+        <button class="sw-btn sw-btn--key" data-semi="-2" type="button">-2</button>
+        <button class="sw-btn sw-btn--key is-active" data-semi="0" type="button">0</button>
+        <button class="sw-btn sw-btn--key" data-semi="2" type="button">+2</button>
+        <button class="sw-btn sw-btn--key" data-semi="3" type="button">+3</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACCESS MODULE -->
+  <div class="access-module">
+    <div class="access-module__label">COL 01 ARCHIVED — COL 02 IN PRODUCTION</div>
+    <form class="access-module__form" id="emailForm">
+      <input class="access-module__input" id="emailInput" type="email" placeholder="EMAIL FOR EARLY ACCESS" required autocomplete="email">
+      <button class="access-module__btn" id="submitBtn" type="submit">REQUEST KEY</button>
+    </form>
+    <div class="access-module__state" id="ctaState"></div>
+  </div>
+</div>
+
+<div class="ui corner-bl">KEYS: [1-4] CYCLE · [-/+] PITCH</div>
+<div class="ui corner-br">CHLADNI FIELD // 432HZ</div>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1. STATE & MUSICAL CONSTANTS (432HZ A-MINOR REFERENCE @ 108 BPM)
+  // =========================================================================
+  const BASE_FREQ = 432.0;
+  const BASE_BPM = 108.0;
+  const LAYER_COUNT = 4;
+  const KEY_NAMES = { '-2': 'G MIN', '0': 'A MIN', '2': 'B MIN', '3': 'C MIN' };
+
+  const STEM_FILES = [
+    'audio/bass-a.mp3', 'audio/bass-b.mp3',
+    'audio/foley-a.mp3', 'audio/foley-b.mp3',
+    'audio/lead-a.mp3', 'audio/lead-b.mp3',
+    'audio/drums-a.mp3', 'audio/drums-b.mp3'
+  ];
+
+  const state = {
+    layers: ['A', 'A', 'A', 'A'],
+    semitones: 0,
+    rate: 1.0,
+    audioActive: false,
+    audioReady: false,
+    pointer: { x: 0, y: 0, tx: 0, ty: 0 },
+    shockwaves: [],
+    energy: [0, 0, 0, 0],
+    filterFreq: 14000,
+    filterNorm: 1.0
+  };
+
+  // =========================================================================
+  // 2. WEB AUDIO ENGINE
+  // =========================================================================
+  let ctx = null;
+  let masterGain = null;
+  let masterFilter = null;
+  const buffers = [];
+  const sources = [];
+  const stemGains = [];
+  const analysers = [];
+  const fftBuffers = [];
+
+  const loadingBar = document.getElementById('loadingBar');
+  const loadingFill = document.getElementById('loadingFill');
+  const tapHint = document.getElementById('tapHint');
+
+  async function loadStemBuffers() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    ctx = new AudioCtx();
+
+    let loaded = 0;
+    for (const file of STEM_FILES) {
+      try {
+        const response = await fetch(file);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+        buffers.push(audioBuffer);
+      } catch (err) {
+        console.error(`Failed to load ${file}:`, err);
+        buffers.push(null);
+      }
+      loaded++;
+      loadingFill.style.width = `${(loaded / STEM_FILES.length) * 100}%`;
+    }
+
+    masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.frequency.value = 14000;
+    masterFilter.Q.value = 1.2;
+
+    masterGain = ctx.createGain();
+    masterGain.gain.value = 0.85;
+
+    masterFilter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    for (let l = 0; l < LAYER_COUNT; l++) {
+      const an = ctx.createAnalyser();
+      an.fftSize = 256;
+      an.smoothingTimeConstant = 0.78;
+      an.connect(masterFilter);
+      analysers.push(an);
+      fftBuffers.push(new Uint8Array(an.frequencyBinCount));
+    }
+
+    for (let i = 0; i < buffers.length; i++) {
+      const layerIdx = Math.floor(i / 2);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(analysers[layerIdx]);
+      stemGains.push(g);
+    }
+
+    state.audioReady = true;
+    loadingBar.classList.add('hidden');
+    // Show tap hint after short delay
+    setTimeout(() => tapHint.classList.add('visible'), 300);
+    ctx.suspend();
+  }
+
+  function startPlayback() {
+    if (!state.audioReady || sources.length > 0) return;
+    const startTime = ctx.currentTime + 0.05;
+
+    buffers.forEach((buf, idx) => {
+      if (!buf) return;
+      const layerIdx = Math.floor(idx / 2);
+      const variant = idx % 2 === 0 ? 'A' : 'B';
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.playbackRate.value = state.rate;
+      src.connect(stemGains[idx]);
+      src.start(startTime);
+
+      stemGains[idx].gain.value = state.layers[layerIdx] === variant ? 1.0 : 0.0;
+      sources.push(src);
+    });
+  }
+
+  // Fade time constants
+  const FADE_IN = 0.08;   // ~80ms fade in (snappy)
+  const FADE_OUT = 0.12;  // ~120ms fade out (smooth)
+
+  function syncAudioMix() {
+    if (!ctx || !state.audioReady) return;
+    const now = ctx.currentTime;
+
+    for (let l = 0; l < LAYER_COUNT; l++) {
+      const mode = state.layers[l];
+      const gainA = stemGains[l * 2];
+      const gainB = stemGains[l * 2 + 1];
+      if (gainA) {
+        const targetA = mode === 'A' ? 1.0 : 0.0;
+        const fadeTime = targetA > gainA.gain.value ? FADE_IN : FADE_OUT;
+        gainA.gain.cancelScheduledValues(now);
+        gainA.gain.setTargetAtTime(targetA, now, fadeTime);
+      }
+      if (gainB) {
+        const targetB = mode === 'B' ? 1.0 : 0.0;
+        const fadeTime = targetB > gainB.gain.value ? FADE_IN : FADE_OUT;
+        gainB.gain.cancelScheduledValues(now);
+        gainB.gain.setTargetAtTime(targetB, now, fadeTime);
+      }
+    }
+  }
+
+  // Pitch glide time constant (~200ms for musical portamento)
+  const PITCH_GLIDE = 0.18;
+
+  function syncVarispeed() {
+    state.rate = Math.pow(2, state.semitones / 12);
+    if (ctx && sources.length > 0) {
+      const now = ctx.currentTime;
+      sources.forEach(src => {
+        if (src) {
+          src.playbackRate.cancelScheduledValues(now);
+          src.playbackRate.setTargetAtTime(state.rate, now, PITCH_GLIDE);
+        }
+      });
+    }
+    updateTelemetry();
+  }
+
+  function triggerRelayClick(pitchMult = 1.0) {
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110 * pitchMult, now);
+    osc.frequency.exponentialRampToValueAtTime(42 * pitchMult, now + 0.045);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.055);
+  }
+
+  // =========================================================================
+  // 3. UI CONTROLS
+  // =========================================================================
+  const audioToggleBtn = document.getElementById('audioToggle');
+  const audioLabel = document.getElementById('audioLabel');
+  const telFreq = document.getElementById('telFreq');
+  const telKey = document.getElementById('telKey');
+  const telBpm = document.getElementById('telBpm');
+  const telLpf = document.getElementById('telLpf');
+  const telRate = document.getElementById('telRate');
+  const lpfFill = document.getElementById('lpfFill');
+  const lpfCursor = document.getElementById('lpfCursor');
+  const lpfReadout = document.getElementById('lpfReadout');
+
+  function formatFreq(hz) {
+    return hz >= 1000 ? (hz / 1000).toFixed(1) + 'K' : Math.round(hz).toString();
+  }
+
+  function updateTelemetry() {
+    const freq = (BASE_FREQ * state.rate).toFixed(2);
+    const bpm = (BASE_BPM * state.rate).toFixed(1);
+    const keyName = KEY_NAMES[String(state.semitones)] || 'A MIN';
+    telFreq.textContent = freq;
+    telKey.textContent = keyName;
+    telBpm.textContent = bpm;
+    telRate.textContent = `${state.rate.toFixed(2)}×`;
+  }
+
+  function updateLpfDisplay() {
+    const pct = state.filterNorm * 100;
+    lpfFill.style.height = `${pct}%`;
+    lpfCursor.style.bottom = `calc(${pct}% - 1px)`;
+    const freqStr = formatFreq(state.filterFreq);
+    lpfReadout.textContent = freqStr;
+    telLpf.textContent = freqStr;
+  }
+
+  function dismissTapHint() {
+    tapHint.classList.remove('visible');
+  }
+
+  function toggleAudioState(forceOn = false) {
+    if (!state.audioReady) return;
+
+    if (!state.audioActive || forceOn) {
+      ctx.resume();
+      startPlayback();
+      syncAudioMix();
+      state.audioActive = true;
+      audioToggleBtn.classList.add('is-live');
+      audioLabel.textContent = 'AUDIO: LIVE';
+      triggerRelayClick(1.2);
+      dismissTapHint();
+    } else {
+      ctx.suspend();
+      state.audioActive = false;
+      audioToggleBtn.classList.remove('is-live');
+      audioLabel.textContent = 'AUDIO: MUTED';
+    }
+  }
+
+  // Tap hint click to activate
+  tapHint.addEventListener('click', () => {
+    if (state.audioReady) toggleAudioState(true);
+  });
+
+  audioToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleAudioState(false);
+  });
+
+  function setLayerMode(layerIdx, val) {
+    if (!state.audioActive && state.audioReady) toggleAudioState(true);
+    state.layers[layerIdx] = val;
+    document.querySelectorAll(`.sw-btn[data-layer="${layerIdx}"]`).forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.val === val);
+    });
+    syncAudioMix();
+    updateTelemetry();
+    triggerRelayClick(val === 'OFF' ? 0.75 : val === 'B' ? 1.35 : 1.0);
+    state.shockwaves.push({ x: 0, y: 0, r: 0, alpha: 0.55 });
+  }
+
+  function setSemitones(semi) {
+    if (!state.audioActive && state.audioReady) toggleAudioState(true);
+    state.semitones = semi;
+    document.querySelectorAll('.sw-btn--key').forEach(btn => {
+      btn.classList.toggle('is-active', Number(btn.dataset.semi) === semi);
+    });
+    syncVarispeed();
+    triggerRelayClick(Math.pow(2, semi / 12));
+  }
+
+  document.querySelectorAll('.sw-btn[data-layer]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLayerMode(Number(btn.dataset.layer), btn.dataset.val);
+    });
+  });
+
+  document.querySelectorAll('.sw-btn--key').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSemitones(Number(btn.dataset.semi));
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement === document.getElementById('emailInput')) return;
+    const cycle = ['A', 'B', 'OFF'];
+    if (['1', '2', '3', '4'].includes(e.key)) {
+      const idx = Number(e.key) - 1;
+      const next = cycle[(cycle.indexOf(state.layers[idx]) + 1) % 3];
+      setLayerMode(idx, next);
+    } else if (e.key === '-' || e.key === '_') {
+      const steps = [-2, 0, 2, 3];
+      const pos = steps.indexOf(state.semitones);
+      if (pos > 0) setSemitones(steps[pos - 1]);
+    } else if (e.key === '=' || e.key === '+') {
+      const steps = [-2, 0, 2, 3];
+      const pos = steps.indexOf(state.semitones);
+      if (pos < steps.length - 1) setSemitones(steps[pos + 1]);
+    }
+  });
+
+  document.getElementById('emailForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('emailInput');
+    const btn = document.getElementById('submitBtn');
+    const msg = document.getElementById('ctaState');
+    if (!input.value.trim()) return;
+
+    btn.disabled = true;
+    btn.textContent = 'LOCKING...';
+    triggerRelayClick(1.5);
+
+    setTimeout(() => {
+      const nodeId = Math.floor(100 + Math.random() * 900);
+      const sig = `${state.layers.join('')}${state.semitones >= 0 ? '+' + state.semitones : state.semitones}`;
+      msg.textContent = `KEY LOCKED // NODE-${nodeId} [${sig}]`;
+      msg.classList.add('visible');
+      input.value = '';
+      btn.textContent = 'GRANTED';
+    }, 380);
+  });
+
+  // =========================================================================
+  // 4. CHLADNI VISUALIZATION
+  // =========================================================================
+  const canvas = document.getElementById('canvas');
+  const g = canvas.getContext('2d');
+  let width = 0, height = 0, dpr = 1;
+
+  const PARTICLE_COUNT = 1200;
+  const particles = Array.from({ length: PARTICLE_COUNT }, () => ({
+    x: (Math.random() * 2 - 1),
+    y: (Math.random() * 2 - 1),
+    vx: 0,
+    vy: 0
+  }));
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function updatePointer(clientX, clientY) {
+    state.pointer.tx = (clientX / width) * 2 - 1;
+    state.pointer.ty = (clientY / height) * 2 - 1;
+
+    if (ctx && masterFilter && state.audioActive) {
+      // DOWN = bright (14kHz), UP = muffled (320Hz)
+      const normY = Math.max(0, Math.min(1, clientY / height));
+      const cutoff = 320 * Math.pow(44, normY);
+      state.filterFreq = cutoff;
+      state.filterNorm = normY;
+      masterFilter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.04);
+      updateLpfDisplay();
+    }
+  }
+
+  window.addEventListener('pointermove', (e) => updatePointer(e.clientX, e.clientY));
+  window.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.ui--interactive')) return;
+    if (!state.audioActive && state.audioReady) toggleAudioState(true);
+    updatePointer(e.clientX, e.clientY);
+    triggerRelayClick(0.95);
+    state.shockwaves.push({
+      x: e.clientX - width / 2,
+      y: e.clientY - height / 2,
+      r: 0,
+      alpha: 0.9
+    });
+    const nx = (e.clientX / width) * 2 - 1;
+    const ny = (e.clientY / height) * 2 - 1;
+    for (const p of particles) {
+      const dx = p.x - nx;
+      const dy = p.y - ny;
+      const dist = Math.hypot(dx, dy) + 0.05;
+      if (dist < 0.65) {
+        const force = (0.65 - dist) * 0.055;
+        p.vx += (dx / dist) * force;
+        p.vy += (dy / dist) * force;
+      }
+    }
+  });
+
+  function chladniValue(nx, ny, n, m, phase) {
+    const a = Math.cos(n * Math.PI * nx + phase * 0.35) * Math.cos(m * Math.PI * ny);
+    const b = Math.cos(m * Math.PI * nx) * Math.cos(n * Math.PI * ny - phase * 0.35);
+    return a - b;
+  }
+
+  function sampleLayerEnergies() {
+    if (!ctx || !state.audioActive) {
+      const t = performance.now() * 0.001;
+      for (let l = 0; l < LAYER_COUNT; l++) {
+        state.energy[l] = state.layers[l] === 'OFF' ? 0 : 0.12 + 0.04 * Math.sin(t * (2 + l));
+      }
+    } else {
+      for (let l = 0; l < LAYER_COUNT; l++) {
+        if (state.layers[l] === 'OFF') {
+          state.energy[l] *= 0.85;
+          continue;
+        }
+        if (!analysers[l]) continue;
+        analysers[l].getByteFrequencyData(fftBuffers[l]);
+        let sum = 0;
+        const bins = l === 0 ? 8 : l === 3 ? 16 : 28;
+        for (let i = 0; i < bins; i++) sum += fftBuffers[l][i];
+        const norm = sum / (bins * 255);
+        state.energy[l] = state.energy[l] * 0.65 + norm * 0.35;
+      }
+    }
+
+    for (let l = 0; l < LAYER_COUNT; l++) {
+      const meter = document.getElementById(`meter${l}`);
+      if (meter) meter.style.width = `${Math.min(100, state.energy[l] * 185)}%`;
+    }
+  }
+
+  let phase = 0;
+  let lastTime = performance.now();
+
+  function render(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    sampleLayerEnergies();
+    const [eBass, eFoley, eLead, eDrums] = state.energy;
+    const totalEnergy = eBass + eFoley + eLead + eDrums;
+
+    phase += dt * 1.4 * state.rate * (0.4 + totalEnergy * 1.2);
+
+    state.pointer.x += (state.pointer.tx - state.pointer.x) * 0.08;
+    state.pointer.y += (state.pointer.ty - state.pointer.y) * 0.08;
+
+    // Visual filter coupling: dim when LPF closed
+    const filterBrightness = 0.5 + state.filterNorm * 0.5;
+
+    g.fillStyle = 'rgba(7, 7, 7, 0.32)';
+    g.fillRect(0, 0, width, height);
+
+    const cx = width * 0.5;
+    const cy = height * 0.42;
+    const plateRadius = Math.min(width, height) * (0.28 + eBass * 0.07 + eDrums * 0.04);
+
+    const keyOffset = (state.semitones + 2) * 0.35;
+    let n = 2.0 + keyOffset;
+    let m = 4.0 + keyOffset;
+    if (state.layers[2] === 'A') {
+      n += 1.0 + eLead * 1.2;
+      m += 2.0;
+    } else if (state.layers[2] === 'B') {
+      n += 3.0 + eLead * 2.5;
+      m += 5.0;
+    }
+
+    const tiltX = state.pointer.x * 0.32;
+    const tiltY = state.pointer.y * 0.32;
+
+    const rings = 26;
+    const segments = 120;
+
+    for (let r = 1; r <= rings; r++) {
+      const rNorm = r / rings;
+      const baseR = rNorm * plateRadius;
+
+      g.beginPath();
+      for (let s = 0; s <= segments; s++) {
+        const theta = (s / segments) * Math.PI * 2;
+        const ux = Math.cos(theta) * rNorm;
+        const uy = Math.sin(theta) * rNorm;
+
+        const w = chladniValue(ux, uy, n, m, phase);
+        // Reduce jitter when filter is closed (high freq content filtered)
+        const jitterAmount = eFoley * 6 * filterBrightness;
+        const jitter = state.layers[1] === 'B'
+          ? Math.sin(theta * 18 + phase * 6) * jitterAmount
+          : (Math.random() - 0.5) * jitterAmount;
+
+        const z = w * (16 + eBass * 38 + eLead * 24 + eDrums * 18) + jitter;
+
+        const px3 = ux * baseR;
+        const py3 = uy * baseR;
+        const screenX = cx + px3 * (1 - Math.abs(tiltX) * 0.2) + z * tiltX * 1.6;
+        const screenY = cy + py3 * (1 - Math.abs(tiltY) * 0.25) - z * (0.55 - tiltY);
+
+        if (s === 0) g.moveTo(screenX, screenY);
+        else g.lineTo(screenX, screenY);
+      }
+
+      const isNodalHighlight = (r % 6 === 0) && (eLead > 0.14 || eBass > 0.22 || eDrums > 0.18);
+      if (isNodalHighlight) {
+        // Green dims when filter closes
+        const greenAlpha = (0.18 + eLead * 0.55) * filterBrightness;
+        g.strokeStyle = `rgba(129, 140, 248, ${greenAlpha})`;
+        g.lineWidth = 1.1;
+      } else {
+        const alpha = (0.07 + rNorm * 0.14 + eBass * 0.1) * filterBrightness;
+        g.strokeStyle = `rgba(236, 234, 228, ${Math.min(0.42, alpha)})`;
+        g.lineWidth = 0.75;
+      }
+      g.stroke();
+    }
+
+    const agitation = 0.002 + eBass * 0.016 + eFoley * 0.018 + eLead * 0.012 + eDrums * 0.022;
+    for (const p of particles) {
+      const w = chladniValue(p.x, p.y, n, m, phase);
+      const vib = Math.abs(w);
+
+      if (totalEnergy > 0.02) {
+        const kick = vib * agitation * filterBrightness;
+        p.vx += (Math.random() * 2 - 1) * kick;
+        p.vy += (Math.random() * 2 - 1) * kick;
+      }
+
+      p.vx *= 0.86;
+      p.vy *= 0.86;
+      p.x += p.vx;
+      p.y += p.vy;
+
+      const dist = Math.hypot(p.x, p.y);
+      if (dist > 1.0) {
+        const angle = Math.random() * Math.PI * 2;
+        const rad = Math.sqrt(Math.random()) * 0.96;
+        p.x = Math.cos(angle) * rad;
+        p.y = Math.sin(angle) * rad;
+        p.vx = 0;
+        p.vy = 0;
+      }
+
+      const sx = cx + p.x * plateRadius * (1 - Math.abs(tiltX) * 0.2);
+      const sy = cy + p.y * plateRadius * (1 - Math.abs(tiltY) * 0.25);
+
+      if (vib < 0.09 && totalEnergy > 0.04) {
+        // Green particles dim with filter
+        g.fillStyle = `rgba(129, 140, 248, ${0.82 * filterBrightness})`;
+        g.fillRect(sx, sy, 1.6, 1.6);
+      } else {
+        g.fillStyle = `rgba(236, 234, 228, ${0.42 * filterBrightness})`;
+        g.fillRect(sx, sy, 1.2, 1.2);
+      }
+    }
+
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+      const sw = state.shockwaves[i];
+      sw.r += 420 * dt;
+      sw.alpha -= 1.35 * dt;
+      if (sw.alpha <= 0) {
+        state.shockwaves.splice(i, 1);
+        continue;
+      }
+      g.beginPath();
+      g.arc(cx + sw.x, cy + sw.y, sw.r, 0, Math.PI * 2);
+      g.strokeStyle = `rgba(129, 140, 248, ${sw.alpha})`;
+      g.lineWidth = 1.2;
+      g.stroke();
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  updateTelemetry();
+  updateLpfDisplay();
+  loadStemBuffers();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
