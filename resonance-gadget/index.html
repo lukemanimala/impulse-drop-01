@@ -105,6 +105,7 @@
   .audio-gate {
     display: inline-flex;
     align-items: center;
+    align-self: flex-start;
     gap: 8px;
     background: rgba(13, 13, 13, 0.75);
     backdrop-filter: blur(12px);
@@ -145,6 +146,35 @@
     background: var(--accent);
     box-shadow: 0 0 6px var(--accent);
     animation: pulse 1.8s ease-in-out infinite;
+  }
+
+  .audio-gate__mute {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    line-height: 1;
+    color: var(--bone-dim);
+    margin-left: 6px;
+    padding: 4px 6px;
+    background: var(--bone-ultra-faint);
+    border-radius: 4px;
+    transition: all 0.15s;
+  }
+
+  .audio-gate:hover .audio-gate__mute {
+    background: var(--bone-faint);
+    color: var(--bone);
+  }
+
+  .audio-gate.is-live .audio-gate__mute {
+    color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  .audio-gate.is-live:hover .audio-gate__mute {
+    background: var(--accent);
+    color: var(--bg);
   }
 
   @keyframes pulse {
@@ -473,9 +503,9 @@
   }
 
   .access-module__label {
-    font-size: 8px;
-    color: var(--bone-dim);
-    letter-spacing: 0.1em;
+    font-size: 10px;
+    color: var(--bone);
+    letter-spacing: 0.12em;
     white-space: nowrap;
   }
 
@@ -826,9 +856,10 @@
   <div class="brand">
     <div class="brand__title">IMPULSE // RESONANCE</div>
     <div class="brand__subtitle">COLLECTION 02 — INTERACTIVE ACOUSTIC STUDY</div>
-    <button class="audio-gate" id="audioToggle" type="button">
+    <button class="audio-gate" id="audioToggle" type="button" aria-label="Toggle audio">
       <span class="audio-gate__dot"></span>
-      <span id="audioLabel">AUDIO: STANDBY</span>
+      <span id="audioLabel">TAP TO START</span>
+      <span class="audio-gate__mute" id="muteIcon">▶</span>
     </button>
   </div>
 </div>
@@ -928,10 +959,10 @@
 
   <!-- ACCESS MODULE -->
   <div class="access-module">
-    <div class="access-module__label">COL 01 ARCHIVED — COL 02 IN PRODUCTION</div>
+    <div class="access-module__label">RESONANCE COLLECTION — DROPPING SOON</div>
     <form class="access-module__form" id="emailForm">
-      <input class="access-module__input" id="emailInput" type="email" placeholder="EMAIL FOR EARLY ACCESS" required autocomplete="email">
-      <button class="access-module__btn" id="submitBtn" type="submit">REQUEST KEY</button>
+      <input class="access-module__input" id="emailInput" type="email" placeholder="Email" required autocomplete="email">
+      <button class="access-module__btn" id="submitBtn" type="submit">NOTIFY ME</button>
     </form>
     <div class="access-module__state" id="ctaState"></div>
   </div>
@@ -1016,13 +1047,15 @@
     masterFilter.connect(masterGain);
     masterGain.connect(ctx.destination);
 
+    // Shared FFT buffer (saves allocations)
+    const sharedFftBuffer = new Uint8Array(64);
     for (let l = 0; l < LAYER_COUNT; l++) {
       const an = ctx.createAnalyser();
-      an.fftSize = 256;
+      an.fftSize = 128; // Reduced from 256
       an.smoothingTimeConstant = 0.78;
       an.connect(masterFilter);
       analysers.push(an);
-      fftBuffers.push(new Uint8Array(an.frequencyBinCount));
+      fftBuffers.push(sharedFftBuffer); // Reuse same buffer
     }
 
     for (let i = 0; i < buffers.length; i++) {
@@ -1064,6 +1097,8 @@
   // Fade time constants
   const FADE_IN = 0.08;   // ~80ms fade in (snappy)
   const FADE_OUT = 0.12;  // ~120ms fade out (smooth)
+  const MASTER_FADE_IN = 0.15;   // ~150ms master fade in
+  const MASTER_FADE_OUT = 0.18;  // ~180ms master fade out
 
   function syncAudioMix() {
     if (!ctx || !state.audioReady) return;
@@ -1162,23 +1197,48 @@
     tapHint.classList.remove('visible');
   }
 
+  const muteIcon = document.getElementById('muteIcon');
+  let isFading = false;
+
   function toggleAudioState(forceOn = false) {
-    if (!state.audioReady) return;
+    if (!state.audioReady || isFading) return;
 
     if (!state.audioActive || forceOn) {
+      // Resume and fade in
       ctx.resume();
       startPlayback();
       syncAudioMix();
+
+      // Fade master gain in from 0
+      const now = ctx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(0, now);
+      masterGain.gain.setTargetAtTime(0.85, now, MASTER_FADE_IN);
+
       state.audioActive = true;
       audioToggleBtn.classList.add('is-live');
-      audioLabel.textContent = 'AUDIO: LIVE';
+      audioLabel.textContent = 'PLAYING';
+      muteIcon.textContent = '◼'; // Stop icon
       triggerRelayClick(1.2);
       dismissTapHint();
     } else {
-      ctx.suspend();
+      // Fade out then suspend
+      isFading = true;
+      const now = ctx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setTargetAtTime(0, now, MASTER_FADE_OUT);
+
+      // Update UI immediately
       state.audioActive = false;
       audioToggleBtn.classList.remove('is-live');
-      audioLabel.textContent = 'AUDIO: MUTED';
+      audioLabel.textContent = 'PAUSED';
+      muteIcon.textContent = '▶'; // Play icon
+
+      // Suspend after fade completes (~5 time constants)
+      setTimeout(() => {
+        ctx.suspend();
+        isFading = false;
+      }, MASTER_FADE_OUT * 5 * 1000);
     }
   }
 
@@ -1246,25 +1306,61 @@
     }
   });
 
-  document.getElementById('emailForm').addEventListener('submit', (e) => {
+  // =========================================================================
+  // SUPABASE CONFIG - Replace with your project details
+  // =========================================================================
+  const SUPABASE_URL = 'https://ktfjqmskrnlvqvktnpbk.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_nunPhr-rEa4z0-JSyCXNLw_CNl29Xmr';
+
+  async function submitEmail(email) {
+    // Capture mix state as metadata
+    const mixState = {
+      layers: state.layers.join(''),
+      semitones: state.semitones,
+      timestamp: new Date().toISOString()
+    };
+
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/signups`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'Prefer': 'return=minimal'
+      },
+      body: JSON.stringify({ email, mix_state: mixState, source: 'resonance-gadget' })
+    });
+
+    if (!response.ok && response.status !== 201) {
+      throw new Error('Signup failed');
+    }
+  }
+
+  document.getElementById('emailForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = document.getElementById('emailInput');
     const btn = document.getElementById('submitBtn');
     const msg = document.getElementById('ctaState');
-    if (!input.value.trim()) return;
+    const email = input.value.trim();
+    if (!email) return;
 
     btn.disabled = true;
-    btn.textContent = 'LOCKING...';
+    btn.textContent = 'SENDING...';
     triggerRelayClick(1.5);
 
-    setTimeout(() => {
-      const nodeId = Math.floor(100 + Math.random() * 900);
-      const sig = `${state.layers.join('')}${state.semitones >= 0 ? '+' + state.semitones : state.semitones}`;
-      msg.textContent = `KEY LOCKED // NODE-${nodeId} [${sig}]`;
+    try {
+      await submitEmail(email);
+      msg.textContent = "YOU'RE ON THE LIST";
       msg.classList.add('visible');
       input.value = '';
-      btn.textContent = 'GRANTED';
-    }, 380);
+      btn.textContent = 'DONE';
+    } catch (err) {
+      console.error('Signup error:', err);
+      msg.textContent = 'ERROR — TRY AGAIN';
+      msg.classList.add('visible');
+      btn.disabled = false;
+      btn.textContent = 'NOTIFY ME';
+    }
   });
 
   // =========================================================================
@@ -1274,7 +1370,7 @@
   const g = canvas.getContext('2d');
   let width = 0, height = 0, dpr = 1;
 
-  const PARTICLE_COUNT = 1200;
+  const PARTICLE_COUNT = 800; // Reduced from 1200
   const particles = Array.from({ length: PARTICLE_COUNT }, () => ({
     x: (Math.random() * 2 - 1),
     y: (Math.random() * 2 - 1),
@@ -1283,7 +1379,7 @@
   }));
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5); // Reduced from 2 (saves ~44% canvas memory)
     width = window.innerWidth;
     height = window.innerHeight;
     canvas.width = width * dpr;
