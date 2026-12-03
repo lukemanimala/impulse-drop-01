@@ -673,7 +673,23 @@
 
   /* ============ MOBILE RESPONSIVE ============ */
   @media (max-width: 860px) {
-    .corner-bl, .corner-br, .lpf-fader {
+    .corner-bl, .corner-br {
+      display: none;
+    }
+
+    /* LPF fader on left edge for mobile */
+    .lpf-fader {
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 8px 4px;
+    }
+
+    .lpf-fader__track {
+      height: 100px;
+    }
+
+    .lpf-fader__scale {
       display: none;
     }
 
