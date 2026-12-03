@@ -1755,8 +1755,11 @@
       setSemitones(Number(notch.dataset.semi));
     });
   });
-  // Initialize pitch fader state
-  document.querySelector('.pitch-fader__notch[data-semi="0"]')?.classList.add('is-active');
+  // Initialize speed controls to match initial semitones (-2)
+  document.querySelectorAll('.sw-btn--key').forEach(btn => {
+    btn.classList.toggle('is-active', Number(btn.dataset.semi) === state.semitones);
+  });
+  document.querySelector(`.pitch-fader__notch[data-semi="${state.semitones}"]`)?.classList.add('is-active');
 
   window.addEventListener('keydown', (e) => {
     if (document.activeElement === document.getElementById('emailInput')) return;
