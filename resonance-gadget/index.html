@@ -289,6 +289,14 @@
     color: var(--bone-faint);
   }
 
+  .lpf-fader__arrow {
+    font-size: 7px;
+    color: var(--bone-dim);
+    letter-spacing: 0.08em;
+    text-align: center;
+    opacity: 0.6;
+  }
+
   /* ============ LOADING STATE (inside tap hint) ============ */
   .tap-hint__loader {
     display: flex;
@@ -1088,6 +1096,7 @@
 
 <!-- LEFT EDGE LPF FADER -->
 <div class="ui lpf-fader">
+  <div class="lpf-fader__arrow">▲ HI</div>
   <div class="lpf-fader__label">LPF</div>
   <div class="lpf-fader__track">
     <div class="lpf-fader__fill" id="lpfFill" style="height: 100%"></div>
@@ -1099,6 +1108,7 @@
     </div>
   </div>
   <div class="lpf-fader__readout" id="lpfReadout">14.0K</div>
+  <div class="lpf-fader__arrow">▼ LO</div>
 </div>
 
 <!-- HARDWARE CONTROL DECK -->
