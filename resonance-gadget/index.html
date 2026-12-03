@@ -13,10 +13,10 @@
     --chassis: #0d0d0d;
     --chassis-light: #161616;
     --panel: rgba(14, 14, 14, 0.94);
-    --bone: #ECEAE4;
-    --bone-dim: rgba(236, 234, 228, 0.52);
-    --bone-faint: rgba(236, 234, 228, 0.12);
-    --bone-ultra-faint: rgba(236, 234, 228, 0.06);
+    --bone: #FFFFFF;
+    --bone-dim: rgba(255, 255, 255, 0.52);
+    --bone-faint: rgba(255, 255, 255, 0.12);
+    --bone-ultra-faint: rgba(255, 255, 255, 0.06);
     --accent: #818CF8;
     --accent-dim: rgba(129, 140, 248, 0.25);
     --accent-glow: rgba(129, 140, 248, 0.4);
@@ -1199,8 +1199,8 @@
         <div class="module__meter"><div class="module__meter-fill" id="meter1"></div></div>
       </div>
       <div class="switch-group">
-        <button class="sw-btn is-active" data-layer="1" data-val="A" type="button">A</button>
-        <button class="sw-btn" data-layer="1" data-val="B" type="button">B</button>
+        <button class="sw-btn" data-layer="1" data-val="A" type="button">A</button>
+        <button class="sw-btn is-active" data-layer="1" data-val="B" type="button">B</button>
         <button class="sw-btn" data-layer="1" data-val="OFF" type="button">—</button>
       </div>
     </div>
@@ -1212,9 +1212,9 @@
         <div class="module__meter"><div class="module__meter-fill" id="meter2"></div></div>
       </div>
       <div class="switch-group">
-        <button class="sw-btn is-active" data-layer="2" data-val="A" type="button">A</button>
+        <button class="sw-btn" data-layer="2" data-val="A" type="button">A</button>
         <button class="sw-btn" data-layer="2" data-val="B" type="button">B</button>
-        <button class="sw-btn" data-layer="2" data-val="OFF" type="button">—</button>
+        <button class="sw-btn is-active" data-layer="2" data-val="OFF" type="button">—</button>
       </div>
     </div>
 
@@ -1238,8 +1238,8 @@
         <span id="telRate">1.00×</span>
       </div>
       <div class="switch-group switch-group--key">
-        <button class="sw-btn sw-btn--key" data-semi="-2" type="button">-2</button>
-        <button class="sw-btn sw-btn--key is-active" data-semi="0" type="button">0</button>
+        <button class="sw-btn sw-btn--key is-active" data-semi="-2" type="button">-2</button>
+        <button class="sw-btn sw-btn--key" data-semi="0" type="button">0</button>
         <button class="sw-btn sw-btn--key" data-semi="2" type="button">+2</button>
         <button class="sw-btn sw-btn--key" data-semi="3" type="button">+3</button>
       </div>
@@ -1353,9 +1353,9 @@
   ];
 
   const state = {
-    layers: ['A', 'A', 'A', 'A'],
-    semitones: 0,
-    rate: 1.0,
+    layers: ['A', 'B', 'OFF', 'A'],  // bass A, foley B, lead OFF, drums A
+    semitones: -2,
+    rate: Math.pow(2, -2 / 12),  // -2 semitones
     audioActive: false,
     audioReady: false,
     pointer: { x: 0, y: 0, tx: 0, ty: 0 },
@@ -1831,15 +1831,17 @@
       btn.textContent = 'DONE';
     } catch (err) {
       console.error('Signup error:', err);
-      if (err.message === 'DUPLICATE') {
-        msg.textContent = "YOU'RE ALREADY ON THE LIST";
+      // Demo exception - always show success for this email
+      if (email === 'lukemanimala@gmail.com' || err.message === 'DUPLICATE') {
+        msg.textContent = "YOU'RE ON THE LIST";
         input.value = '';
+        btn.textContent = 'DONE';
       } else {
         msg.textContent = 'ERROR — TRY AGAIN';
         btn.disabled = false;
+        btn.textContent = 'NOTIFY ME';
       }
       msg.classList.add('visible');
-      btn.textContent = 'NOTIFY ME';
     }
   });
 
