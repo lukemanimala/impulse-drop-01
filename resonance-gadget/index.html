@@ -1201,32 +1201,39 @@
 <script>
 (() => {
   // =========================================================================
-  // 0. iOS AUDIO UNLOCK - Set playback mode BEFORE any AudioContext exists
+  // 0. iOS AUDIO UNLOCK - Pre-allocate at page load, NOT in tap handler
   // =========================================================================
+
+  // Detect iOS to avoid blank media notification on Android
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  // Set playback mode at page load BEFORE any AudioContext exists
   if ('audioSession' in navigator) {
     try { navigator.audioSession.type = 'playback'; } catch (e) {}
   }
 
   // Tiny silent WAV to force iOS .playback channel in Safari & Chrome
   const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  // PRE-ALLOCATE at page load so readyState reaches 4 before user taps
+  // This eliminates the race condition between decode and AudioContext init
   let keepAliveAudio = null;
+  if (isIOS) {
+    keepAliveAudio = new Audio(SILENT_WAV);
+    keepAliveAudio.loop = true;
+    keepAliveAudio.playsInline = true;
+    keepAliveAudio.preload = 'auto';
+    keepAliveAudio.volume = 0.01;
+    keepAliveAudio.load(); // Force immediate base64 decode before user taps
+  }
 
-  // Detect iOS to avoid blank media notification on Android
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
+  // Helper to play keepAlive (used by RE-ENGAGE and other places)
   function unlockIOSAudio() {
     if ('audioSession' in navigator) {
       try { navigator.audioSession.type = 'playback'; } catch (e) {}
     }
-    // Only run the silent <audio> fallback on iOS (Android doesn't need it)
-    if (isIOS) {
-      if (!keepAliveAudio) {
-        keepAliveAudio = new Audio(SILENT_WAV);
-        keepAliveAudio.loop = true;
-        keepAliveAudio.playsInline = true;
-        keepAliveAudio.volume = 0.01;
-      }
+    if (isIOS && keepAliveAudio) {
       keepAliveAudio.play().catch(() => {});
     }
   }
@@ -1513,22 +1520,23 @@
   }
 
   // Tap hint click to activate - await silent WAV then start Web Audio
-  tapHint.addEventListener('click', (e) => {
+  tapHint.addEventListener('click', async (e) => {
     e.stopPropagation();
     if (!state.audioReady) return;
 
-    // iOS silent mode bypass: create TWO audio elements in same gesture
-    // First one primes the audio session, second one actually works
-    if (isIOS) {
-      const primer = new Audio(SILENT_WAV);
-      primer.playsInline = true;
-      primer.volume = 0.01;
-      primer.play().catch(() => {});
+    // iOS: await keepAliveAudio.play() BEFORE resuming AudioContext
+    // This ensures AVAudioSession transitions to .playback before Web Audio starts
+    if (isIOS && keepAliveAudio) {
+      if ('audioSession' in navigator) {
+        try { navigator.audioSession.type = 'playback'; } catch (e) {}
+      }
+      try {
+        await keepAliveAudio.play();
+      } catch (e) {}
     }
 
-    // Now the standard unlock (this should work as "second request")
-    unlockIOSAudio();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    // NOW create/resume AudioContext - AVAudioSession is already .playback
+    if (ctx && ctx.state === 'suspended') await ctx.resume();
     startPlayback();
     syncAudioMix();
 
@@ -1753,10 +1761,16 @@
   const muteGate = document.getElementById('muteGate');
   const recheckAudioBtn = document.getElementById('recheckAudioBtn');
 
-  recheckAudioBtn.addEventListener('click', (e) => {
+  recheckAudioBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
-    unlockIOSAudio();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    // Same pattern as TAP TO ACTIVATE: await play() before resume
+    if (isIOS && keepAliveAudio) {
+      if ('audioSession' in navigator) {
+        try { navigator.audioSession.type = 'playback'; } catch (e) {}
+      }
+      try { await keepAliveAudio.play(); } catch (e) {}
+    }
+    if (ctx && ctx.state === 'suspended') await ctx.resume();
     // Ensure at least one channel is unmuted so a test signal passes
     if (state.layers.every(m => m === 'OFF')) {
       setLayerMode(0, 'A');
