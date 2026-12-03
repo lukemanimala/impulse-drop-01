@@ -302,7 +302,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    text-align: center;
+    gap: 24px;
   }
 
   .tap-hint__loader.hidden {
@@ -321,10 +321,10 @@
   }
 
   .loading-bar__label {
-    font-size: 9px;
-    color: var(--bone-dim);
-    margin-bottom: 12px;
-    letter-spacing: 0.15em;
+    font-size: 10px;
+    color: var(--bg);
+    letter-spacing: 0.12em;
+    font-weight: 600;
   }
 
   .loading-bar__track {
@@ -660,6 +660,34 @@
     font-size: 9px;
     color: var(--bone-dim);
     letter-spacing: 0.1em;
+  }
+
+  .tap-hint__btn--loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-width: 200px;
+  }
+
+  .tap-hint__btn--loading .loading-bar__label {
+    margin-bottom: 0;
+  }
+
+  .tap-hint__btn--loading .loading-bar__track {
+    width: 100%;
+    max-width: 160px;
+  }
+
+  .tap-hint__version {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 8px;
+    color: var(--bone-faint);
+    letter-spacing: 0.15em;
+    opacity: 0.4;
   }
 
   /* ============ FOCUS STATES (A11Y) ============ */
@@ -1078,15 +1106,19 @@
 <!-- UNIFIED LOADING + TAP OVERLAY -->
 <button class="tap-hint visible" id="tapHint" type="button" aria-label="Tap to activate audio">
   <div class="tap-hint__loader" id="loaderState">
-    <div class="loading-bar__label">INITIALIZING STEMS...</div>
-    <div class="loading-bar__track">
-      <div class="loading-bar__fill" id="loadingFill"></div>
+    <div class="tap-hint__btn tap-hint__btn--loading">
+      <div class="loading-bar__label">INITIALIZING STEMS...</div>
+      <div class="loading-bar__track">
+        <div class="loading-bar__fill" id="loadingFill"></div>
+      </div>
     </div>
+    <div class="tap-hint__sub">Audio experience requires interaction</div>
   </div>
   <div class="tap-hint__ready" id="readyState">
     <div class="tap-hint__btn">TAP TO ACTIVATE</div>
-    <div class="tap-hint__sub">v2 — Audio experience requires interaction</div>
+    <div class="tap-hint__sub">Audio experience requires interaction</div>
   </div>
+  <div class="tap-hint__version">v2</div>
 </button>
 
 <!-- TOP BAR -->
