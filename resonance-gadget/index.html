@@ -1201,7 +1201,7 @@
 <script>
 (() => {
   // =========================================================================
-  // 0. iOS AUDIO UNLOCK - Pre-allocate at page load, synchronous on tap
+  // 0. iOS AUDIO UNLOCK - Valid WAV + synchronous oscillator on tap
   // =========================================================================
 
   // Detect iOS to avoid blank media notification on Android
@@ -1213,14 +1213,38 @@
     try { navigator.audioSession.type = 'playback'; } catch (e) {}
   }
 
-  // 0.5-second 8kHz mono silent WAV (prevents iOS CoreAudio from dropping 1-sample buffers)
-  // Generated: 44-byte header + 4000 zero samples = ~8KB base64
-  const SILENT_WAV = 'data:audio/wav;base64,UklGRiQfAABXQVZFZm10IBAAAAABAAEAgD4AAIA+AAABAAgAZGF0YQAfAAA' + 'A'.repeat(5765);
+  // Build a 100% valid 0.5s 16-bit PCM silent WAV Blob URL (zero header mismatches)
+  function createSilentWavUrl(durationSec = 0.5, sampleRate = 8000) {
+    const numSamples = Math.floor(durationSec * sampleRate);
+    const dataBytes = numSamples * 2; // 16-bit mono
+    const buffer = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buffer);
 
-  // PRE-ALLOCATE at page load so it's ready before user taps
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);          // PCM chunk size
+    view.setUint16(20, 1, true);           // Format = 1 (PCM)
+    view.setUint16(22, 1, true);           // Channels = 1 (Mono)
+    view.setUint32(24, sampleRate, true);  // Sample rate
+    view.setUint32(28, sampleRate * 2, true); // Byte rate
+    view.setUint16(32, 2, true);           // Block align
+    view.setUint16(34, 16, true);          // Bits per sample
+    writeStr(36, 'data');
+    view.setUint32(40, dataBytes, true);   // Remaining bytes are 0x0000 (valid 16-bit silence)
+
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+  }
+
+  // PRE-ALLOCATE valid WAV at page load
   let keepAliveAudio = null;
   if (isIOS) {
-    keepAliveAudio = new Audio(SILENT_WAV);
+    keepAliveAudio = new Audio(createSilentWavUrl(0.5, 8000));
     keepAliveAudio.loop = true;
     keepAliveAudio.playsInline = true;
     keepAliveAudio.preload = 'auto';
@@ -1573,7 +1597,19 @@
       ctx.resume();
     }
 
-    // 4. NOW we can go async - AudioContext is already bound to .playback
+    // 4. Force AURemoteIO to render audio SYNCHRONOUSLY during gesture
+    // This locks .playback route BEFORE async decodeAudioData finishes
+    if (isIOS) {
+      const unlockOsc = ctx.createOscillator();
+      const unlockGain = ctx.createGain();
+      unlockGain.gain.value = 0.0001; // Non-zero forces CoreAudio .playback lock
+      unlockOsc.connect(unlockGain);
+      unlockGain.connect(ctx.destination);
+      unlockOsc.start(0);
+      unlockOsc.stop(ctx.currentTime + 0.15);
+    }
+
+    // 5. NOW we can go async - AudioContext is already bound to .playback
     (async () => {
       await initAudioContextAndDecode();
       startPlayback();
@@ -1803,7 +1839,7 @@
 
   recheckAudioBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    // SYNCHRONOUS - no await, same pattern as TAP TO ACTIVATE
+    // SYNCHRONOUS - same pattern as TAP TO ACTIVATE
     if (isIOS) {
       if ('audioSession' in navigator) {
         try { navigator.audioSession.type = 'playback'; } catch (err) {}
@@ -1813,6 +1849,16 @@
       }
     }
     if (ctx && ctx.state === 'suspended') ctx.resume();
+    // Force .playback route with oscillator (in case sources aren't rendering)
+    if (isIOS && ctx) {
+      const unlockOsc = ctx.createOscillator();
+      const unlockGain = ctx.createGain();
+      unlockGain.gain.value = 0.0001;
+      unlockOsc.connect(unlockGain);
+      unlockGain.connect(ctx.destination);
+      unlockOsc.start(0);
+      unlockOsc.stop(ctx.currentTime + 0.15);
+    }
     // Ensure at least one channel is unmuted so a test signal passes
     if (state.layers.every(m => m === 'OFF')) {
       setLayerMode(0, 'A');
