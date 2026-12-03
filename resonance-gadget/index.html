@@ -1201,7 +1201,7 @@
 <script>
 (() => {
   // =========================================================================
-  // 0. iOS AUDIO UNLOCK - Pre-allocate at page load, NOT in tap handler
+  // 0. iOS AUDIO UNLOCK - Pre-allocate at page load, synchronous on tap
   // =========================================================================
 
   // Detect iOS to avoid blank media notification on Android
@@ -1213,11 +1213,11 @@
     try { navigator.audioSession.type = 'playback'; } catch (e) {}
   }
 
-  // Tiny silent WAV to force iOS .playback channel in Safari & Chrome
-  const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  // 0.5-second 8kHz mono silent WAV (prevents iOS CoreAudio from dropping 1-sample buffers)
+  // Generated: 44-byte header + 4000 zero samples = ~8KB base64
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRiQfAABXQVZFZm10IBAAAAABAAEAgD4AAIA+AAABAAgAZGF0YQAfAAA' + 'A'.repeat(5765);
 
-  // PRE-ALLOCATE at page load so readyState reaches 4 before user taps
-  // This eliminates the race condition between decode and AudioContext init
+  // PRE-ALLOCATE at page load so it's ready before user taps
   let keepAliveAudio = null;
   if (isIOS) {
     keepAliveAudio = new Audio(SILENT_WAV);
@@ -1225,10 +1225,10 @@
     keepAliveAudio.playsInline = true;
     keepAliveAudio.preload = 'auto';
     keepAliveAudio.volume = 0.01;
-    keepAliveAudio.load(); // Force immediate base64 decode before user taps
+    keepAliveAudio.load();
   }
 
-  // Helper to play keepAlive (used by RE-ENGAGE and other places)
+  // Helper to play keepAlive - MUST be called synchronously in user gesture
   function unlockIOSAudio() {
     if ('audioSession' in navigator) {
       try { navigator.audioSession.type = 'playback'; } catch (e) {}
@@ -1286,25 +1286,54 @@
   const readyState = document.getElementById('readyState');
   const tapHint = document.getElementById('tapHint');
 
-  async function loadStemBuffers() {
-    unlockIOSAudio(); // Re-assert before AudioContext creation
+  // Raw ArrayBuffers fetched on page load (before tap)
+  const rawArrayBuffers = [];
 
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    ctx = new AudioCtx();
-
+  // PHASE 1: Fetch raw ArrayBuffers on page load (NO AudioContext yet)
+  async function fetchStemArrayBuffers() {
     let loaded = 0;
     for (const file of STEM_FILES) {
       try {
         const response = await fetch(file);
         const arrayBuffer = await response.arrayBuffer();
-        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-        buffers.push(audioBuffer);
+        rawArrayBuffers.push(arrayBuffer);
       } catch (err) {
-        console.error(`Failed to load ${file}:`, err);
-        buffers.push(null);
+        console.error(`Failed to fetch ${file}:`, err);
+        rawArrayBuffers.push(null);
       }
       loaded++;
       loadingFill.style.width = `${(loaded / STEM_FILES.length) * 100}%`;
+    }
+
+    state.audioReady = true;
+    // Transition from loader to ready state within the overlay
+    loaderState.classList.add('hidden');
+    readyState.classList.add('visible');
+  }
+
+  // PHASE 2: Decode buffers and setup audio graph (called on tap)
+  // ctx must already exist (created synchronously in tap handler)
+  async function initAudioContextAndDecode() {
+    if (buffers.length > 0) return; // Already decoded
+
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      ctx = new AudioCtx();
+    }
+
+    // Decode all raw ArrayBuffers
+    for (const arrayBuffer of rawArrayBuffers) {
+      if (arrayBuffer) {
+        try {
+          const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+          buffers.push(audioBuffer);
+        } catch (err) {
+          console.error('Failed to decode:', err);
+          buffers.push(null);
+        }
+      } else {
+        buffers.push(null);
+      }
     }
 
     masterFilter = ctx.createBiquadFilter();
@@ -1322,11 +1351,11 @@
     const sharedFftBuffer = new Uint8Array(64);
     for (let l = 0; l < LAYER_COUNT; l++) {
       const an = ctx.createAnalyser();
-      an.fftSize = 128; // Reduced from 256
+      an.fftSize = 128;
       an.smoothingTimeConstant = 0.78;
       an.connect(masterFilter);
       analysers.push(an);
-      fftBuffers.push(sharedFftBuffer); // Reuse same buffer
+      fftBuffers.push(sharedFftBuffer);
     }
 
     for (let i = 0; i < buffers.length; i++) {
@@ -1336,12 +1365,6 @@
       g.connect(analysers[layerIdx]);
       stemGains.push(g);
     }
-
-    state.audioReady = true;
-    // Transition from loader to ready state within the overlay
-    loaderState.classList.add('hidden');
-    readyState.classList.add('visible');
-    ctx.suspend();
   }
 
   function startPlayback() {
@@ -1520,32 +1543,49 @@
   }
 
   // Tap hint click to activate - await silent WAV then start Web Audio
-  tapHint.addEventListener('click', async (e) => {
+  tapHint.addEventListener('click', (e) => {
     e.stopPropagation();
     if (!state.audioReady) return;
 
-    // iOS: await keepAliveAudio.play() BEFORE resuming AudioContext
-    // This ensures AVAudioSession transitions to .playback before Web Audio starts
-    if (isIOS && keepAliveAudio) {
+    // =========================================================================
+    // CRITICAL: All of this must be SYNCHRONOUS - no await until AudioContext exists
+    // iOS drops user activation token on first await
+    // =========================================================================
+
+    // 1. Fire keepAliveAudio.play() SYNCHRONOUSLY (no await)
+    if (isIOS) {
       if ('audioSession' in navigator) {
-        try { navigator.audioSession.type = 'playback'; } catch (e) {}
+        try { navigator.audioSession.type = 'playback'; } catch (err) {}
       }
-      try {
-        await keepAliveAudio.play();
-      } catch (e) {}
+      if (keepAliveAudio) {
+        keepAliveAudio.play().catch(() => {});
+      }
     }
 
-    // NOW create/resume AudioContext - AVAudioSession is already .playback
-    if (ctx && ctx.state === 'suspended') await ctx.resume();
-    startPlayback();
-    syncAudioMix();
+    // 2. Create AudioContext SYNCHRONOUSLY in same tick (inherits .playback session)
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      ctx = new AudioCtx();
+    }
+
+    // 3. Resume SYNCHRONOUSLY (still in user gesture)
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+
+    // 4. NOW we can go async - AudioContext is already bound to .playback
+    (async () => {
+      await initAudioContextAndDecode();
+      startPlayback();
+      syncAudioMix();
+      masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
+    })();
 
     state.audioActive = true;
     audioStartTime = performance.now();
     audioToggleBtn.classList.add('is-live');
     audioLabel.textContent = 'PLAYING';
     muteIcon.textContent = '◼';
-    masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
     dismissTapHint();
   });
 
@@ -1761,16 +1801,18 @@
   const muteGate = document.getElementById('muteGate');
   const recheckAudioBtn = document.getElementById('recheckAudioBtn');
 
-  recheckAudioBtn.addEventListener('click', async (e) => {
+  recheckAudioBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    // Same pattern as TAP TO ACTIVATE: await play() before resume
-    if (isIOS && keepAliveAudio) {
+    // SYNCHRONOUS - no await, same pattern as TAP TO ACTIVATE
+    if (isIOS) {
       if ('audioSession' in navigator) {
-        try { navigator.audioSession.type = 'playback'; } catch (e) {}
+        try { navigator.audioSession.type = 'playback'; } catch (err) {}
       }
-      try { await keepAliveAudio.play(); } catch (e) {}
+      if (keepAliveAudio) {
+        keepAliveAudio.play().catch(() => {});
+      }
     }
-    if (ctx && ctx.state === 'suspended') await ctx.resume();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
     // Ensure at least one channel is unmuted so a test signal passes
     if (state.layers.every(m => m === 'OFF')) {
       setLayerMode(0, 'A');
@@ -1984,7 +2026,7 @@
 
   updateTelemetry();
   updateLpfDisplay();
-  loadStemBuffers();
+  fetchStemArrayBuffers(); // Fetch only - decode on tap
   requestAnimationFrame(render);
 })();
 </script>
