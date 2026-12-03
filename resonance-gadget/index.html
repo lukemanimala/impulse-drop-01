@@ -553,11 +553,22 @@
     color: rgba(236, 234, 228, 0.45);
     text-transform: uppercase;
     font-size: 9px;
-    letter-spacing: 0.08em;
+  }
+
+  /* Override iOS/Safari autofill yellow background */
+  .access-module__input:-webkit-autofill,
+  .access-module__input:-webkit-autofill:hover,
+  .access-module__input:-webkit-autofill:focus,
+  .access-module__input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 30px var(--bg) inset !important;
+    -webkit-text-fill-color: var(--bone) !important;
+    caret-color: var(--accent);
+    border-color: var(--accent) !important;
   }
 
   .access-module__input:focus {
-    border-color: var(--bone-dim);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
   }
 
   .access-module__btn {
@@ -1784,6 +1795,11 @@
       body: JSON.stringify({ email, mix_state: mixState, source: 'resonance-gadget' })
     });
 
+    // 409 = duplicate email (unique constraint)
+    if (response.status === 409) {
+      throw new Error('DUPLICATE');
+    }
+
     if (!response.ok && response.status !== 201) {
       throw new Error('Signup failed');
     }
@@ -1809,9 +1825,14 @@
       btn.textContent = 'DONE';
     } catch (err) {
       console.error('Signup error:', err);
-      msg.textContent = 'ERROR — TRY AGAIN';
+      if (err.message === 'DUPLICATE') {
+        msg.textContent = "YOU'RE ALREADY ON THE LIST";
+        input.value = '';
+      } else {
+        msg.textContent = 'ERROR — TRY AGAIN';
+        btn.disabled = false;
+      }
       msg.classList.add('visible');
-      btn.disabled = false;
       btn.textContent = 'NOTIFY ME';
     }
   });
