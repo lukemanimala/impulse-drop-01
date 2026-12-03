@@ -1200,8 +1200,8 @@
       </div>
       <div class="switch-group">
         <button class="sw-btn" data-layer="1" data-val="A" type="button">A</button>
-        <button class="sw-btn is-active" data-layer="1" data-val="B" type="button">B</button>
-        <button class="sw-btn" data-layer="1" data-val="OFF" type="button">—</button>
+        <button class="sw-btn" data-layer="1" data-val="B" type="button">B</button>
+        <button class="sw-btn is-active" data-layer="1" data-val="OFF" type="button">—</button>
       </div>
     </div>
 
@@ -1225,9 +1225,9 @@
         <div class="module__meter"><div class="module__meter-fill" id="meter3"></div></div>
       </div>
       <div class="switch-group">
-        <button class="sw-btn is-active" data-layer="3" data-val="A" type="button">A</button>
+        <button class="sw-btn" data-layer="3" data-val="A" type="button">A</button>
         <button class="sw-btn" data-layer="3" data-val="B" type="button">B</button>
-        <button class="sw-btn" data-layer="3" data-val="OFF" type="button">—</button>
+        <button class="sw-btn is-active" data-layer="3" data-val="OFF" type="button">—</button>
       </div>
     </div>
 
@@ -1353,7 +1353,7 @@
   ];
 
   const state = {
-    layers: ['A', 'B', 'OFF', 'A'],  // bass A, foley B, lead OFF, drums A
+    layers: ['A', 'OFF', 'OFF', 'OFF'],  // just bass - user builds from there
     semitones: -2,
     rate: Math.pow(2, -2 / 12),  // -2 semitones
     audioActive: false,
