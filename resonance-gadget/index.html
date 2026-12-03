@@ -289,20 +289,27 @@
     color: var(--bone-faint);
   }
 
-  /* ============ LOADING STATE ============ */
-  .loading-bar {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+  /* ============ LOADING STATE (inside tap hint) ============ */
+  .tap-hint__loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center;
-    z-index: 20;
-    transition: opacity 0.5s;
   }
 
-  .loading-bar.hidden {
-    opacity: 0;
-    pointer-events: none;
+  .tap-hint__loader.hidden {
+    display: none;
+  }
+
+  .tap-hint__ready {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .tap-hint__ready.visible {
+    display: flex;
   }
 
   .loading-bar__label {
@@ -615,6 +622,13 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.4s ease;
+    border: none;
+    outline: none;
+    font-family: var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    -webkit-appearance: none;
+    appearance: none;
   }
 
   .tap-hint.visible {
@@ -623,53 +637,15 @@
     cursor: pointer;
   }
 
-  .tap-hint__ring {
-    width: 80px;
-    height: 80px;
-    border: 2px solid var(--accent);
-    border-radius: 50%;
-    position: relative;
-    animation: tap-pulse 1.8s ease-in-out infinite;
-  }
-
-  .tap-hint__ring::before {
-    content: "";
-    position: absolute;
-    inset: 8px;
-    border: 1px solid var(--accent-dim);
-    border-radius: 50%;
-    animation: tap-pulse 1.8s ease-in-out infinite 0.2s;
-  }
-
-  .tap-hint__ring::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 12px;
-    height: 12px;
+  .tap-hint__btn {
     background: var(--accent);
-    border-radius: 50%;
-    box-shadow: 0 0 20px var(--accent-glow);
-  }
-
-  @keyframes tap-pulse {
-    0%, 100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-    50% {
-      transform: scale(1.15);
-      opacity: 0.6;
-    }
-  }
-
-  .tap-hint__label {
-    font-size: 11px;
-    color: var(--bone);
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
+    color: var(--bg);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    padding: 18px 36px;
+    border-radius: 8px;
+    box-shadow: 0 0 40px var(--accent-dim);
   }
 
   .tap-hint__sub {
@@ -813,21 +789,245 @@
     }
   }
 
-  /* Extra small screens */
-  @media (max-width: 420px) {
-    .rack {
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+  /* Extra small screens - iPhone */
+  @media (max-width: 480px) {
+    .top-bar {
+      padding: 10px 12px;
+      background: linear-gradient(to bottom, rgba(7,7,7,0.85) 0%, transparent 100%);
     }
 
-    .rack .module:nth-child(4),
-    .rack .module:nth-child(5) {
+    .audio-gate {
+      min-height: 36px;
+      padding: 6px 10px;
+      margin-top: 6px;
+    }
+
+    .telemetry {
+      top: 10px;
+      right: 12px;
+      padding: 6px 10px;
+    }
+
+    /* Make deck semi-transparent so visualizer shows through */
+    .deck {
+      background: rgba(13, 13, 13, 0.75);
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+
+    /* 4 channels in a single row */
+    .rack {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 10px 10px 8px;
+    }
+
+    /* Hide speed module on mobile - using pitch fader instead */
+    .module--speed {
+      display: none;
+    }
+
+    .module {
+      padding: 8px 6px;
+      gap: 6px;
+      background: rgba(18, 18, 18, 0.6);
+    }
+
+    .module__head {
+      font-size: 8px;
+    }
+
+    .module__id {
+      font-size: 9px;
+    }
+
+    /* Layer buttons - proper tap targets */
+    .switch-group {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+    }
+
+    .sw-btn[data-val="OFF"] {
       grid-column: span 1;
     }
 
-    .module__head span:first-child {
+    .sw-btn {
+      font-size: 10px;
+      padding: 10px 0;
+      min-height: 38px;
+    }
+
+    .switch-group--key {
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+    }
+
+    .sw-btn--key {
+      padding: 8px 4px;
+      min-height: 36px;
+      font-size: 9px;
+    }
+
+    .access-module {
+      padding: 10px 12px 14px;
+      gap: 8px;
+      background: rgba(0,0,0,0.2);
+    }
+
+    .access-module__input {
+      font-size: 16px;
+      padding: 12px;
+      min-height: 44px;
+    }
+
+    .access-module__btn {
+      padding: 12px 16px;
+      min-height: 44px;
+      font-size: 10px;
+    }
+  }
+
+  /* ============ MUTE GATE OVERLAY ============ */
+  .mute-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(7, 7, 7, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+
+  .mute-gate.is-blocked {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mute-gate__box {
+    width: 100%;
+    max-width: 360px;
+    background: var(--chassis);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 0 60px var(--accent-dim);
+  }
+
+  .mute-gate__tag {
+    font-size: 9px;
+    color: var(--accent);
+    letter-spacing: 0.14em;
+    margin-bottom: 14px;
+  }
+
+  .mute-gate__title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--bone);
+    letter-spacing: 0.12em;
+    margin-bottom: 12px;
+  }
+
+  .mute-gate__desc {
+    font-size: 11px;
+    line-height: 1.7;
+    color: var(--bone-dim);
+    margin-bottom: 24px;
+    text-transform: none;
+  }
+
+  .mute-gate__btn {
+    width: 100%;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: var(--bg);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    padding: 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .mute-gate__btn:hover {
+    background: var(--bone);
+  }
+
+  /* ============ MOBILE PITCH FADER ============ */
+  .pitch-fader {
+    display: none; /* Hidden on desktop */
+  }
+
+  @media (max-width: 480px) {
+    .pitch-fader {
+      display: flex;
       flex-direction: column;
-      gap: 2px;
+      align-items: center;
+      gap: 8px;
+      position: fixed;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 12;
+      padding: 12px 8px;
+      background: rgba(13, 13, 13, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--bone-faint);
+      border-radius: 10px;
+    }
+
+    .pitch-fader__label {
+      font-size: 8px;
+      color: var(--bone-dim);
+      letter-spacing: 0.1em;
+    }
+
+    .pitch-fader__track {
+      position: relative;
+      width: 36px;
+      height: 140px;
+      background: var(--bone-ultra-faint);
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px 0;
+    }
+
+    .pitch-fader__notch {
+      font-size: 9px;
+      color: var(--bone-dim);
+      text-align: center;
+      padding: 8px 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+      border-radius: 3px;
+    }
+
+    .pitch-fader__notch:hover,
+    .pitch-fader__notch.is-active {
+      background: var(--accent);
+      color: var(--bg);
+    }
+
+    .pitch-fader__handle {
+      display: none; /* Using tap targets instead of draggable handle for now */
+    }
+
+    .pitch-fader__rate {
+      font-size: 9px;
+      color: var(--accent);
+      font-weight: 500;
     }
   }
 </style>
@@ -836,20 +1036,34 @@
 
 <canvas id="canvas"></canvas>
 
-<!-- LOADING STATE -->
-<div class="loading-bar" id="loadingBar">
-  <div class="loading-bar__label">INITIALIZING STEMS...</div>
-  <div class="loading-bar__track">
-    <div class="loading-bar__fill" id="loadingFill"></div>
+<!-- BLOCKING MUTE / NO-SIGNAL OVERLAY -->
+<div class="mute-gate" id="muteGate" aria-live="assertive">
+  <div class="mute-gate__box">
+    <div class="mute-gate__tag">SIGNAL INTERRUPTED // 0.00 HZ</div>
+    <div class="mute-gate__title">DEVICE SILENCED</div>
+    <p class="mute-gate__desc">
+      This instrument requires audio output to excite the Chladni plate.<br>
+      Switch off silent mode or turn up media volume to continue.
+    </p>
+    <button class="mute-gate__btn" id="recheckAudioBtn" type="button">
+      RE-ENGAGE SIGNAL
+    </button>
   </div>
 </div>
 
-<!-- TAP HINT OVERLAY -->
-<div class="tap-hint" id="tapHint">
-  <div class="tap-hint__ring"></div>
-  <div class="tap-hint__label">Tap to Activate</div>
-  <div class="tap-hint__sub">Audio experience requires interaction</div>
-</div>
+<!-- UNIFIED LOADING + TAP OVERLAY -->
+<button class="tap-hint visible" id="tapHint" type="button" aria-label="Tap to activate audio">
+  <div class="tap-hint__loader" id="loaderState">
+    <div class="loading-bar__label">INITIALIZING STEMS...</div>
+    <div class="loading-bar__track">
+      <div class="loading-bar__fill" id="loadingFill"></div>
+    </div>
+  </div>
+  <div class="tap-hint__ready" id="readyState">
+    <div class="tap-hint__btn">TAP TO ACTIVATE</div>
+    <div class="tap-hint__sub">Audio experience requires interaction</div>
+  </div>
+</button>
 
 <!-- TOP BAR -->
 <div class="ui top-bar ui--interactive">
@@ -942,10 +1156,10 @@
       </div>
     </div>
 
-    <!-- VARISPEED KEY -->
-    <div class="module">
+    <!-- SPEED CONTROL -->
+    <div class="module module--speed">
       <div class="module__head">
-        <span><span class="module__id">VARI</span> KEY</span>
+        <span class="module__id">SPEED</span>
         <span id="telRate">1.00×</span>
       </div>
       <div class="switch-group switch-group--key">
@@ -968,11 +1182,55 @@
   </div>
 </div>
 
+<!-- MOBILE PITCH FADER (right edge) -->
+<div class="ui pitch-fader ui--interactive" id="pitchFader">
+  <div class="pitch-fader__label">SPEED</div>
+  <div class="pitch-fader__track" id="pitchTrack">
+    <div class="pitch-fader__notch" data-semi="-2">-2</div>
+    <div class="pitch-fader__notch" data-semi="0">0</div>
+    <div class="pitch-fader__notch" data-semi="2">+2</div>
+    <div class="pitch-fader__notch" data-semi="3">+3</div>
+    <div class="pitch-fader__handle" id="pitchHandle"></div>
+  </div>
+  <div class="pitch-fader__rate" id="pitchRate">1.00×</div>
+</div>
+
 <div class="ui corner-bl">KEYS: [1-4] CYCLE · [-/+] PITCH</div>
 <div class="ui corner-br">CHLADNI FIELD // 432HZ</div>
 
 <script>
 (() => {
+  // =========================================================================
+  // 0. iOS AUDIO UNLOCK - Set playback mode BEFORE any AudioContext exists
+  // =========================================================================
+  if ('audioSession' in navigator) {
+    try { navigator.audioSession.type = 'playback'; } catch (e) {}
+  }
+
+  // Tiny silent WAV to force iOS .playback channel in Safari & Chrome
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  let keepAliveAudio = null;
+
+  // Detect iOS to avoid blank media notification on Android
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  function unlockIOSAudio() {
+    if ('audioSession' in navigator) {
+      try { navigator.audioSession.type = 'playback'; } catch (e) {}
+    }
+    // Only run the silent <audio> fallback on iOS (Android doesn't need it)
+    if (isIOS) {
+      if (!keepAliveAudio) {
+        keepAliveAudio = new Audio(SILENT_WAV);
+        keepAliveAudio.loop = true;
+        keepAliveAudio.playsInline = true;
+        keepAliveAudio.volume = 0.01;
+      }
+      keepAliveAudio.play().catch(() => {});
+    }
+  }
+
   // =========================================================================
   // 1. STATE & MUSICAL CONSTANTS (432HZ A-MINOR REFERENCE @ 108 BPM)
   // =========================================================================
@@ -1001,6 +1259,9 @@
     filterNorm: 1.0
   };
 
+  // Mute detection grace period
+  let audioStartTime = 0;
+
   // =========================================================================
   // 2. WEB AUDIO ENGINE
   // =========================================================================
@@ -1013,11 +1274,14 @@
   const analysers = [];
   const fftBuffers = [];
 
-  const loadingBar = document.getElementById('loadingBar');
   const loadingFill = document.getElementById('loadingFill');
+  const loaderState = document.getElementById('loaderState');
+  const readyState = document.getElementById('readyState');
   const tapHint = document.getElementById('tapHint');
 
   async function loadStemBuffers() {
+    unlockIOSAudio(); // Re-assert before AudioContext creation
+
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     ctx = new AudioCtx();
 
@@ -1067,9 +1331,9 @@
     }
 
     state.audioReady = true;
-    loadingBar.classList.add('hidden');
-    // Show tap hint after short delay
-    setTimeout(() => tapHint.classList.add('visible'), 300);
+    // Transition from loader to ready state within the overlay
+    loaderState.classList.add('hidden');
+    readyState.classList.add('visible');
     ctx.suspend();
   }
 
@@ -1138,6 +1402,9 @@
       });
     }
     updateTelemetry();
+    // Update mobile pitch fader rate
+    const pitchRate = document.getElementById('pitchRate');
+    if (pitchRate) pitchRate.textContent = `${state.rate.toFixed(2)}×`;
   }
 
   function triggerRelayClick(pitchMult = 1.0) {
@@ -1204,6 +1471,8 @@
     if (!state.audioReady || isFading) return;
 
     if (!state.audioActive || forceOn) {
+      unlockIOSAudio(); // iOS silent switch bypass on user gesture
+
       // Resume and fade in
       ctx.resume();
       startPlayback();
@@ -1216,6 +1485,7 @@
       masterGain.gain.setTargetAtTime(0.85, now, MASTER_FADE_IN);
 
       state.audioActive = true;
+      audioStartTime = performance.now(); // Start grace period for mute detection
       audioToggleBtn.classList.add('is-live');
       audioLabel.textContent = 'PLAYING';
       muteIcon.textContent = '◼'; // Stop icon
@@ -1242,9 +1512,33 @@
     }
   }
 
-  // Tap hint click to activate
-  tapHint.addEventListener('click', () => {
-    if (state.audioReady) toggleAudioState(true);
+  // Tap hint click to activate - await silent WAV then start Web Audio
+  tapHint.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.audioReady) return;
+
+    // iOS silent mode bypass: create TWO audio elements in same gesture
+    // First one primes the audio session, second one actually works
+    if (isIOS) {
+      const primer = new Audio(SILENT_WAV);
+      primer.playsInline = true;
+      primer.volume = 0.01;
+      primer.play().catch(() => {});
+    }
+
+    // Now the standard unlock (this should work as "second request")
+    unlockIOSAudio();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    startPlayback();
+    syncAudioMix();
+
+    state.audioActive = true;
+    audioStartTime = performance.now();
+    audioToggleBtn.classList.add('is-live');
+    audioLabel.textContent = 'PLAYING';
+    muteIcon.textContent = '◼';
+    masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
+    dismissTapHint();
   });
 
   audioToggleBtn.addEventListener('click', (e) => {
@@ -1267,9 +1561,16 @@
   function setSemitones(semi) {
     if (!state.audioActive && state.audioReady) toggleAudioState(true);
     state.semitones = semi;
+    // Update desktop buttons
     document.querySelectorAll('.sw-btn--key').forEach(btn => {
       btn.classList.toggle('is-active', Number(btn.dataset.semi) === semi);
     });
+    // Update mobile pitch fader
+    document.querySelectorAll('.pitch-fader__notch').forEach(notch => {
+      notch.classList.toggle('is-active', Number(notch.dataset.semi) === semi);
+    });
+    const pitchRate = document.getElementById('pitchRate');
+    if (pitchRate) pitchRate.textContent = `${state.rate.toFixed(2)}×`;
     syncVarispeed();
     triggerRelayClick(Math.pow(2, semi / 12));
   }
@@ -1287,6 +1588,16 @@
       setSemitones(Number(btn.dataset.semi));
     });
   });
+
+  // Mobile pitch fader
+  document.querySelectorAll('.pitch-fader__notch').forEach(notch => {
+    notch.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSemitones(Number(notch.dataset.semi));
+    });
+  });
+  // Initialize pitch fader state
+  document.querySelector('.pitch-fader__notch[data-semi="0"]')?.classList.add('is-active');
 
   window.addEventListener('keydown', (e) => {
     if (document.activeElement === document.getElementById('emailInput')) return;
@@ -1407,6 +1718,7 @@
   window.addEventListener('pointermove', (e) => updatePointer(e.clientX, e.clientY));
   window.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.ui--interactive')) return;
+    unlockIOSAudio(); // Re-assert on every tap for iOS
     if (!state.audioActive && state.audioReady) toggleAudioState(true);
     updatePointer(e.clientX, e.clientY);
     triggerRelayClick(0.95);
@@ -1436,31 +1748,70 @@
     return a - b;
   }
 
+  // Mute detection
+  let silentFrames = 0;
+  const muteGate = document.getElementById('muteGate');
+  const recheckAudioBtn = document.getElementById('recheckAudioBtn');
+
+  recheckAudioBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    unlockIOSAudio();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    // Ensure at least one channel is unmuted so a test signal passes
+    if (state.layers.every(m => m === 'OFF')) {
+      setLayerMode(0, 'A');
+    }
+    silentFrames = 0;
+    audioStartTime = performance.now(); // Reset grace period
+    muteGate.classList.remove('is-blocked');
+  });
+
   function sampleLayerEnergies() {
+    // No fake animation when standby - flat plate
     if (!ctx || !state.audioActive) {
-      const t = performance.now() * 0.001;
       for (let l = 0; l < LAYER_COUNT; l++) {
-        state.energy[l] = state.layers[l] === 'OFF' ? 0 : 0.12 + 0.04 * Math.sin(t * (2 + l));
+        state.energy[l] = 0;
       }
-    } else {
-      for (let l = 0; l < LAYER_COUNT; l++) {
-        if (state.layers[l] === 'OFF') {
-          state.energy[l] *= 0.85;
-          continue;
-        }
-        if (!analysers[l]) continue;
-        analysers[l].getByteFrequencyData(fftBuffers[l]);
-        let sum = 0;
-        const bins = l === 0 ? 8 : l === 3 ? 16 : 28;
-        for (let i = 0; i < bins; i++) sum += fftBuffers[l][i];
-        const norm = sum / (bins * 255);
-        state.energy[l] = state.energy[l] * 0.65 + norm * 0.35;
-      }
+      silentFrames = 0;
+      muteGate.classList.remove('is-blocked');
+      return;
     }
 
+    let rawTotal = 0;
+    for (let l = 0; l < LAYER_COUNT; l++) {
+      if (state.layers[l] === 'OFF') {
+        state.energy[l] *= 0.85;
+        continue;
+      }
+      if (!analysers[l]) continue;
+      analysers[l].getByteFrequencyData(fftBuffers[l]);
+      let sum = 0;
+      const bins = l === 0 ? 8 : l === 3 ? 16 : 28;
+      for (let i = 0; i < bins; i++) sum += fftBuffers[l][i];
+      const norm = sum / (bins * 255);
+      rawTotal += norm;
+      state.energy[l] = state.energy[l] * 0.65 + norm * 0.35;
+    }
+
+    // Update LED meters
     for (let l = 0; l < LAYER_COUNT; l++) {
       const meter = document.getElementById(`meter${l}`);
       if (meter) meter.style.width = `${Math.min(100, state.energy[l] * 185)}%`;
+    }
+
+    // Block UI if audio is engaged with active layers, yet zero signal reaches analysers
+    // Grace period: wait 1.5s after audio starts before checking for mute
+    const timeSinceStart = performance.now() - audioStartTime;
+    const anyLayerOn = state.layers.some(m => m !== 'OFF');
+
+    if (timeSinceStart > 1500 && anyLayerOn && rawTotal < 0.004) {
+      silentFrames++;
+      if (silentFrames > 35) { // ~0.6s delay before showing
+        muteGate.classList.add('is-blocked');
+      }
+    } else {
+      silentFrames = 0;
+      muteGate.classList.remove('is-blocked');
     }
   }
 
@@ -1475,7 +1826,10 @@
     const [eBass, eFoley, eLead, eDrums] = state.energy;
     const totalEnergy = eBass + eFoley + eLead + eDrums;
 
-    phase += dt * 1.4 * state.rate * (0.4 + totalEnergy * 1.2);
+    // Only animate when real audio energy is present
+    if (totalEnergy > 0.005) {
+      phase += dt * 1.4 * state.rate * totalEnergy * 1.8;
+    }
 
     state.pointer.x += (state.pointer.tx - state.pointer.x) * 0.08;
     state.pointer.y += (state.pointer.ty - state.pointer.y) * 0.08;
@@ -1605,6 +1959,14 @@
 
     requestAnimationFrame(render);
   }
+
+  // Re-lock iOS audio session when returning from background/app switcher
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.audioActive) {
+      unlockIOSAudio();
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    }
+  });
 
   updateTelemetry();
   updateLpfDisplay();

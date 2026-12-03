@@ -37,6 +37,17 @@
       text-transform: uppercase;
       -webkit-font-smoothing: antialiased;
       cursor: crosshair;
+      user-select: none;
+    }
+
+    /* CRT Vignette Overlay */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 40%, rgba(0, 0, 0, 0.75) 100%);
+      pointer-events: none;
+      z-index: 5;
     }
 
     canvas {
@@ -83,18 +94,30 @@
       gap: 8px;
       font-size: 10px;
       color: var(--bone-dim);
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .header__status:hover {
+      color: var(--bone);
     }
 
     .header__dot {
       width: 6px;
       height: 6px;
+      background: var(--bone-dim);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .header__dot.active {
       background: var(--green);
+      box-shadow: 0 0 8px var(--green);
       animation: pulse 2s ease-in-out infinite;
     }
 
     @keyframes pulse {
       0%, 100% { opacity: 1; }
-      50% { opacity: 0.3; }
+      50% { opacity: 0.35; }
     }
 
     /* TOP RIGHT */
@@ -230,9 +253,9 @@
 <div class="ui header">
   <div class="header__title">IMPULSE // ARCHIVE MODE</div>
   <div class="header__subtitle">CAPSULE 01: RETIRED // ALL INVENTORY ARCHIVED</div>
-  <div class="header__status">
-    <div class="header__dot"></div>
-    <span>NODE: ONLINE</span>
+  <div class="header__status ui--interactive" id="audioToggle">
+    <div class="header__dot" id="statusDot"></div>
+    <span id="statusText">AUDIO: STANDBY [CLICK TO ENGAGE]</span>
   </div>
 </div>
 
@@ -251,8 +274,8 @@
   <div class="cta__state" id="formState">KEY RECORDED</div>
 </div>
 
-<div class="ui corner-bl">2026 IMPULSE</div>
-<div class="ui corner-br">SYS: STANDBY</div>
+<div class="ui corner-bl">© 2026 IMPULSE</div>
+<div class="ui corner-br" id="sysState">SYS: IDLE</div>
 
 <script>
 (function() {
@@ -265,6 +288,9 @@
   const posYEl = document.getElementById('posY');
   const freqEl = document.getElementById('freq');
   const ampEl = document.getElementById('amp');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const sysStateEl = document.getElementById('sysState');
 
   // Form elements
   const form = document.getElementById('emailForm');
@@ -284,16 +310,29 @@
   // Parameters
   const BASE_FREQ = 432;
 
+  // Wave function toggle: true = new resonanceField, false = original chladni
+  let useResonanceField = true;
+
   // ============ WEB AUDIO ============
   let audioCtx = null;
   let ambianceBuffer = null;
+  let musicBuffer = null;
   let tapBuffer = null;
   let ambianceSource = null;
+  let musicSource = null;
   let ambianceGain = null;
+  let musicGain = null;
   let ambianceFilter = null;
+  let musicFilter = null;
   let masterGain = null;
+  let analyser = null;
+  let frequencyData = null;
   let audioInitialized = false;
   let audioStarted = false;
+
+  // Audio-reactive values (updated each frame)
+  let bassLevel = 0;
+  let trebleLevel = 0;
 
   async function initAudio() {
     console.log('[Audio] initAudio called, initialized:', audioInitialized);
@@ -310,12 +349,23 @@
       masterGain.gain.value = 0.7;
       masterGain.connect(audioCtx.destination);
 
+      // Analyser for frequency data
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      frequencyData = new Uint8Array(analyser.frequencyBinCount);
+      analyser.connect(masterGain);
+
       // Load audio files
       console.log('[Audio] Fetching audio files...');
-      const [ambianceData, tapData] = await Promise.all([
+      const [ambianceData, musicData, tapData] = await Promise.all([
         fetch('audio/ambiance.mp3').then(r => {
           console.log('[Audio] ambiance.mp3 response:', r.status, r.ok);
           if (!r.ok) throw new Error('Failed to load ambiance.mp3');
+          return r.arrayBuffer();
+        }),
+        fetch('audio/music.mp3').then(r => {
+          console.log('[Audio] music.mp3 response:', r.status, r.ok);
+          if (!r.ok) throw new Error('Failed to load music.mp3');
           return r.arrayBuffer();
         }),
         fetch('audio/tap.mp3').then(r => {
@@ -327,8 +377,9 @@
 
       console.log('[Audio] Decoding audio data...');
       ambianceBuffer = await audioCtx.decodeAudioData(ambianceData);
+      musicBuffer = await audioCtx.decodeAudioData(musicData);
       tapBuffer = await audioCtx.decodeAudioData(tapData);
-      console.log('[Audio] Loaded successfully. Buffers:', !!ambianceBuffer, !!tapBuffer);
+      console.log('[Audio] Loaded successfully. Buffers:', !!ambianceBuffer, !!musicBuffer, !!tapBuffer);
     } catch (err) {
       console.error('[Audio] Init failed:', err);
     }
@@ -340,6 +391,11 @@
     audioStarted = true;
     console.log('[Audio] Starting ambiance...');
 
+    // Update HUD status
+    statusDot.classList.add('active');
+    statusText.textContent = 'AUDIO: RESONATING // 432HZ';
+    sysStateEl.textContent = 'SYS: LOCKED';
+
     // Create filter for mouse velocity modulation
     ambianceFilter = audioCtx.createBiquadFilter();
     ambianceFilter.type = 'lowpass';
@@ -350,20 +406,50 @@
     ambianceGain = audioCtx.createGain();
     ambianceGain.gain.value = 0;
 
-    // Create looping source
+    // Create looping ambiance source
     ambianceSource = audioCtx.createBufferSource();
     ambianceSource.buffer = ambianceBuffer;
     ambianceSource.loop = true;
 
-    // Connect: source -> filter -> gain -> master
+    // Connect ambiance: source -> filter -> gain -> analyser -> master
     ambianceSource.connect(ambianceFilter);
     ambianceFilter.connect(ambianceGain);
-    ambianceGain.connect(masterGain);
+    ambianceGain.connect(analyser);
 
     ambianceSource.start();
 
+    // Music track (for audio-reactive visuals)
+    if (musicBuffer) {
+      // Music filter - opens with mouse movement
+      musicFilter = audioCtx.createBiquadFilter();
+      musicFilter.type = 'lowpass';
+      musicFilter.frequency.value = 200; // Start very muffled
+      musicFilter.Q.value = 1;
+
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = 0;
+
+      musicSource = audioCtx.createBufferSource();
+      musicSource.buffer = musicBuffer;
+      musicSource.loop = true;
+      // Trim any silence for seamless loop (adjust if needed)
+      musicSource.loopStart = 0;
+      musicSource.loopEnd = musicBuffer.duration;
+      console.log('[Audio] Music duration:', musicBuffer.duration.toFixed(2), 's');
+
+      // Connect music: source -> filter -> gain -> analyser -> master
+      musicSource.connect(musicFilter);
+      musicFilter.connect(musicGain);
+      musicGain.connect(analyser);
+
+      musicSource.start();
+
+      // Fade in music
+      musicGain.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + 3);
+    }
+
     // Fade in over 3 seconds
-    ambianceGain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 3);
+    ambianceGain.gain.linearRampToValueAtTime(0.85, audioCtx.currentTime + 3);
   }
 
   function playTap() {
@@ -391,18 +477,63 @@
     source.start(0, 2, duration); // Start at 2s, play for duration
   }
 
+  let debugCounter = 0;
+  function analyzeFrequencies() {
+    if (!analyser || !frequencyData) return;
+
+    analyser.getByteFrequencyData(frequencyData);
+
+    // Kick drum detection (~60-150Hz = bins 0-1 at 48kHz/256 FFT)
+    const binCount = frequencyData.length;
+    const kickEnd = 2; // First 2 bins for tight kick detection
+    const midStart = 2;
+    const midEnd = Math.floor(binCount / 2);
+
+    let bassSum = 0;
+    let midSum = 0;
+
+    // Focus on kick frequency range
+    for (let i = 0; i < kickEnd; i++) {
+      bassSum += frequencyData[i];
+    }
+    for (let i = midStart; i < midEnd; i++) {
+      midSum += frequencyData[i];
+    }
+
+    // Normalize to 0-1 range with smoothing
+    const targetBass = (bassSum / kickEnd) / 255;
+    const targetMid = (midSum / (midEnd - midStart)) / 255;
+
+    // Smooth the values - faster decay for snappier response
+    bassLevel += (targetBass - bassLevel) * 0.4;
+    trebleLevel += (targetMid - trebleLevel) * 0.3; // Using mids for color
+
+    // Debug log every 60 frames
+    if (debugCounter++ % 60 === 0) {
+      console.log('[Freq] bass:', bassLevel.toFixed(3), 'mids:', trebleLevel.toFixed(3));
+    }
+  }
+
   function updateFilter(intensity, velocity) {
-    if (!ambianceFilter) return;
-    // Track is mostly low-end, so filter in lower range
-    const minFreq = 80;
-    const maxFreq = 800;
-    const baseFreq = minFreq + intensity * (maxFreq - minFreq);
+    // Ambiance filter - low-end track
+    if (ambianceFilter) {
+      const minFreq = 80;
+      const maxFreq = 800;
+      const baseFreq = minFreq + intensity * (maxFreq - minFreq);
+      const velocityBoost = velocity * 600;
+      const targetFreq = Math.min(baseFreq + velocityBoost, 1500);
+      ambianceFilter.frequency.linearRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.08);
+    }
 
-    // Add boost from movement velocity
-    const velocityBoost = velocity * 600;
-
-    const targetFreq = Math.min(baseFreq + velocityBoost, 1500);
-    ambianceFilter.frequency.linearRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.08);
+    // Music filter - opens with intensity (distance from center) + velocity
+    if (musicFilter) {
+      const minFreq = 200;
+      const maxFreq = 8000;
+      const baseFreq = minFreq + intensity * (maxFreq - minFreq);
+      const velocityBoost = velocity * 4000;
+      const targetFreq = Math.min(baseFreq + velocityBoost, 16000);
+      musicFilter.frequency.linearRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.1);
+    }
   }
 
   // ============ CANVAS ============
@@ -484,9 +615,26 @@
            Math.sin(b * x * scale) * Math.sin(a * y * scale + t * 0.7);
   }
 
+  // Multi-harmonic resonance field for organic membrane feel
+  function resonanceField(x, y, a, b, t) {
+    const s = 0.0075;
+    const w1 = Math.sin(a * x * s + t) * Math.sin(b * y * s);
+    const w2 = Math.cos(b * x * s - t * 0.6) * Math.sin(a * y * s + t * 0.8);
+    return (w1 + w2 * 0.65);
+  }
+
+  // Get active wave function
+  function getWave(x, y, a, b, t) {
+    return useResonanceField ? resonanceField(x, y, a, b, t) : chladni(x, y, a, b, t);
+  }
+
   function draw() {
-    ctx.fillStyle = '#070707';
+    // Motion trail persistence for organic liquid feel
+    ctx.fillStyle = 'rgba(7, 7, 7, 0.88)';
     ctx.fillRect(0, 0, width, height);
+
+    // Analyze audio frequencies
+    analyzeFrequencies();
 
     // Smooth mouse following
     const ease = 0.08;
@@ -500,6 +648,9 @@
     mouse.vx *= 0.9;
     mouse.vy *= 0.9;
 
+    // 3D Tilt offsets based on cursor position
+    const tiltX = (smoothMouse.x - 0.5) * 45;
+    const tiltY = (smoothMouse.y - 0.5) * 45;
 
     // Telemetry
     const distFromCenter = Math.sqrt(
@@ -521,18 +672,32 @@
     // Update filter - base from intensity, boost from movement
     updateFilter(intensity, mouseVelocity);
 
-    // Chladni parameters: low values = calm, high = complex
-    const a = 2 + intensity * 2.5; // Range: 2 (center) to 4.5 (edges)
-    const b = 2 + intensity * 2.5;
+    // Two modes: before music = mouse Chladni, after music = bass reactive
+    let a, b, waveAmp;
 
-    // Wave amplitude scales with intensity
-    const waveAmp = 8 + intensity * 10; // Range: 8 (center) to 18 (edges)
+    if (audioStarted) {
+      // MUSIC MODE: bass reactive, distance from center = sensitivity
+      const bassSensitivity = 0.3 + intensity * 0.7; // 0.3 at center, 1.0 at edges
+      const bassExcitement = bassLevel * 60 * bassSensitivity;
+
+      // Gentle base pattern, bass adds the excitement
+      a = 3;
+      b = 3;
+      waveAmp = 5 + bassExcitement; // Calm base, bass drives it
+    } else {
+      // PRE-MUSIC MODE: Chladni wave animation with mouse
+      a = 2 + intensity * 2.5;
+      b = 2 + intensity * 2.5;
+      waveAmp = 8 + intensity * 10;
+    }
 
     // Planet surface parameters
     const RINGS = 32;
     const SEGMENTS = 180;
     const sphereRadius = Math.max(width, height) * 1.8;
-    const maxVisibleRadius = Math.max(width, height) * 0.48;
+    // Bass pulse affects sphere size directly (always visible)
+    const bassPulse = 1 + bassLevel * 0.25; // 1.0 to 1.25 scale (very dramatic)
+    const maxVisibleRadius = Math.max(width, height) * 0.48 * bassPulse;
 
     // Draw concentric wave rings projected onto sphere surface
     for (let ring = 0; ring < RINGS; ring++) {
@@ -548,24 +713,12 @@
         let px = Math.cos(angle) * flatRadius;
         let py = Math.sin(angle) * flatRadius;
 
-        // Chladni wave pattern
-        const wave = chladni(px, py, a, b, time * 0.03);
-
-        // Secondary slower wave for depth
-        const wave2 = chladni(px, py, a * 0.7, b * 0.7, time * 0.02 + 1) * 0.4;
-
-        // Breathing oscillation
-        const breath = Math.sin(time * 0.015 + ringProgress * TAU) * 0.05;
-
         // Apply shockwave deformations from tap position
         let shockDeform = 0;
         for (const shock of shockwaves) {
-          // Distance from this point to the tap origin
           const dxShock = px - shock.x;
           const dyShock = py - shock.y;
           const distFromTap = Math.sqrt(dxShock * dxShock + dyShock * dyShock);
-
-          // How far is this point from the expanding wave front?
           const waveRadius = shock.radius * maxVisibleRadius;
           const waveDist = Math.abs(distFromTap - waveRadius);
 
@@ -575,8 +728,19 @@
           }
         }
 
-        // Combined deformation (amplitude scales with distance from center)
-        const deform = (wave + wave2 + breath) * waveAmp + shockDeform;
+        let deform;
+        if (audioStarted) {
+          // MUSIC MODE: slow gentle movement, bass drives amplitude
+          const wave = getWave(px, py, a, b, time * 0.015);
+          const breath = Math.sin(time * 0.008 + ringProgress * TAU) * 0.02;
+          deform = (wave + breath) * waveAmp + shockDeform;
+        } else {
+          // PRE-MUSIC: animated wave with breathing
+          const wave = getWave(px, py, a, b, time * 0.024);
+          const wave2 = getWave(px, py, a * 0.7, b * 0.7, time * 0.02 + 1) * 0.4;
+          const breath = Math.sin(time * 0.015 + ringProgress * TAU) * 0.05;
+          deform = (wave + wave2 + breath) * waveAmp + shockDeform;
+        }
         const deformedRadius = flatRadius + deform;
 
         // Final flat position with deformation
@@ -600,13 +764,18 @@
         const perspective = 0.6 + sphereZ * 0.4;
 
         // Edge deformation: outer rings inherit more wave displacement for liquid-like boundary
-        const edgeWobble = deform * ringProgress * 0.8;
+        const edgeWobble = deform * ringProgress * 0.75;
 
         // Final screen position with edge deformation
-        const dirX = flatX / distFromCenterFlat || 0;
-        const dirY = flatY / distFromCenterFlat || 0;
-        const screenX = cx + dirX * (sphereR * perspective + edgeWobble);
-        const screenY = cy + dirY * (sphereR * perspective + edgeWobble);
+        const dirX = distFromCenterFlat > 0.001 ? flatX / distFromCenterFlat : 0;
+        const dirY = distFromCenterFlat > 0.001 ? flatY / distFromCenterFlat : 0;
+
+        // Parallax shift per ring depth (inner rings shift more)
+        const parallaxX = tiltX * (1 - ringProgress * 0.65);
+        const parallaxY = tiltY * (1 - ringProgress * 0.65);
+
+        const screenX = cx + parallaxX + dirX * (sphereR * perspective + edgeWobble);
+        const screenY = cy + parallaxY + dirY * (sphereR * perspective + edgeWobble);
 
         if (seg === 0 || distFromCenterFlat < 0.001) {
           ctx.moveTo(screenX, screenY);
@@ -618,9 +787,16 @@
       ctx.closePath();
 
       // Opacity: center brighter, edges fade (like atmosphere/horizon)
+      // Bass pulses brightness
       const edgeFade = 1 - ringProgress * 0.7;
-      const alpha = (0.08 + ringProgress * 0.12) * (0.7 + newAmp) * edgeFade;
-      ctx.strokeStyle = `rgba(236, 234, 228, ${alpha})`;
+      const bassBrightness = 1 + bassLevel * 0.5; // Bass boosts brightness
+      const alpha = (0.08 + ringProgress * 0.12) * (0.7 + newAmp) * edgeFade * bassBrightness;
+
+      // Color shift from mids - adds warmth/color
+      const colR = Math.round(236 + trebleLevel * 50); // Shift toward warmer (max 255+)
+      const colG = Math.round(234 - trebleLevel * 80); // Reduce green more
+      const colB = Math.round(228 - trebleLevel * 150); // Reduce blue dramatically
+      ctx.strokeStyle = `rgba(${Math.min(colR, 255)}, ${Math.max(colG, 150)}, ${Math.max(colB, 80)}, ${alpha})`;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -653,10 +829,10 @@
       ctx.stroke();
     }
 
-    // Center point
+    // Center reticle node (shifts with tilt, green when audio active)
     ctx.beginPath();
-    ctx.arc(cx, cy, 2, 0, TAU);
-    ctx.fillStyle = 'rgba(236, 234, 228, 0.5)';
+    ctx.arc(cx + tiltX, cy + tiltY, 2.5, 0, TAU);
+    ctx.fillStyle = audioStarted ? 'rgba(0, 255, 102, 0.8)' : 'rgba(236, 234, 228, 0.5)';
     ctx.fill();
 
     // Update shockwaves
@@ -680,19 +856,22 @@
     if (!email) return;
 
     btn.disabled = true;
-    btn.textContent = 'SENDING...';
+    btn.textContent = 'LOCKING...';
 
     // TODO: Replace with your actual endpoint (Klaviyo, Mailchimp, webhook)
-    await new Promise(r => setTimeout(r, 800));
+    await new Promise(r => setTimeout(r, 700));
 
-    btn.textContent = 'TRANSMITTED';
+    // Generate sequential-looking node ID
+    const nodeId = String(Math.floor(Math.random() * 899) + 100);
+    btn.textContent = 'GRANTED';
+    state.textContent = `KEY RECORDED // NODE-${nodeId}`;
     state.classList.add('visible');
     input.value = '';
 
     setTimeout(() => {
       btn.disabled = false;
       btn.textContent = 'TRANSMIT';
-    }, 3000);
+    }, 3500);
   });
 
   // Event listeners
@@ -700,6 +879,14 @@
   window.addEventListener('mousemove', handleMouseMove);
   window.addEventListener('mouseleave', handleMouseLeave);
   window.addEventListener('click', handleClick);
+
+  // Toggle wave function with 'W' key for testing
+  window.addEventListener('keydown', function(e) {
+    if (e.key === 'w' || e.key === 'W') {
+      useResonanceField = !useResonanceField;
+      console.log('[Wave] Mode:', useResonanceField ? 'resonanceField' : 'chladni');
+    }
+  });
   window.addEventListener('touchmove', handleTouch);
   window.addEventListener('touchstart', function(e) {
     handleTouch(e);
