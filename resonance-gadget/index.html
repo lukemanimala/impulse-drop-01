@@ -665,6 +665,12 @@
     padding: 18px 36px;
     border-radius: 8px;
     box-shadow: 0 0 40px var(--accent-dim);
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+  }
+
+  .tap-hint:active .tap-hint__btn {
+    transform: scale(0.96);
+    box-shadow: 0 0 20px var(--accent-dim);
   }
 
   .tap-hint__sub {
